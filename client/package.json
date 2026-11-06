@@ -4,10 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "lint": "oxlint",
-    "preview": "vite preview"
+  "ping": "node --dns-result-order=ipv4first scripts/ping.js",
+  "test:ai": "node --dns-result-order=ipv4first scripts/testDiagnose.js"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.4",
