@@ -5,7 +5,7 @@ const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
 const MODEL = process.env.GEMINI_MODEL
 const LOW_CONFIDENCE_THRESHOLD = 0.5
 const TIMEOUT_MS = 30000
-
+//guardrail
 const SYSTEM_PROMPT = `You are an agricultural extension assistant helping field scouts
 in the Philippines do Integrated Pest Management (IPM) scouting.
 Crops are commonly rice, corn, tomato, eggplant, banana and leafy vegetables.
