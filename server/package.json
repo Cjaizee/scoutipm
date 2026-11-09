@@ -6,7 +6,9 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "ping": "node --dns-result-order=ipv4first scripts/ping.js",
-    "test:ai": "node --dns-result-order=ipv4first scripts/testDiagnose.js"
+    "test:ai": "node --dns-result-order=ipv4first scripts/testDiagnose.js",
+    "eval:run": "node --dns-result-order=ipv4first scripts/evaluate.js run",
+    "eval:report": "node scripts/evaluate.js report"
   },
   "keywords": [],
   "author": "",

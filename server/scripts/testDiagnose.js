@@ -5,7 +5,6 @@ import { diagnoseReport } from '../services/aiService.js'
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-// Usage: node scripts/testDiagnose.js samples/a.jpg samples/b.jpg
 const files = process.argv.slice(2)
 
 if (files.length === 0) {
@@ -28,6 +27,6 @@ if (files.length === 0) {
       image: { buffer: fs.readFileSync(file), mimeType },
     })
     console.log(file, result)
-    await sleep(7000) // stay under free-tier rate limits
+    await sleep(7000) 
   }
 }
