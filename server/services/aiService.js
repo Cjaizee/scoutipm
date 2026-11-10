@@ -2,9 +2,9 @@ import 'dotenv/config'
 import { GoogleGenAI, Type } from '@google/genai'
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
-const MODEL = process.env.GEMINI_MODEL
 const LOW_CONFIDENCE_THRESHOLD = 0.5
 const TIMEOUT_MS = 30000
+
 //guardrail
 const SYSTEM_PROMPT = `You are an agricultural extension assistant helping field scouts
 in the Philippines do Integrated Pest Management (IPM) scouting.
@@ -53,7 +53,13 @@ async function generateWithFallback(request) {
         return { res, model }
       } catch (err) {
         lastError = err
-        const retryable = err.status === 503 || err.status === 429 || /timed out/.test(err.message)
+        // Daily quota is gone for this model: retrying is pointless, go to the next model
+        if (err.status === 429 && /PerDay/i.test(err.message)) break
+        const retryable =
+          err.status === 503 || err.status === 429 ||
+          /timed out|fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN/i.test(
+            err.message + ' ' + (err.cause?.code || '')
+          )
         if (!retryable) throw err          // bad key, bad model ID, etc. Fail fast
         await sleep(2000 * attempt)        // short backoff, then retry
       }
@@ -79,22 +85,22 @@ Scout notes: ${notes || 'none'}
 ${image ? 'A photo is attached.' : 'No photo provided.'}`,
   })
 
-    let response, usedModel
-    try {
+  let response, usedModel
+  try {
     const out = await generateWithFallback({
-        contents: [{ role: 'user', parts }],
-        config: {
+      contents: [{ role: 'user', parts }],
+      config: {
         systemInstruction: SYSTEM_PROMPT,
         responseMimeType: 'application/json',
         responseSchema,
         temperature: 0.2,
-        },
+      },
     })
     response = out.res
     usedModel = out.model
-    } catch (err) {
+  } catch (err) {
     throw new Error(`AI diagnosis failed: ${err.message}`)
-    }
+  }
 
   let parsed
   try {
@@ -110,6 +116,6 @@ ${image ? 'A photo is attached.' : 'No photo provided.'}`,
     confidence,
     recommendedAction: String(parsed.recommendedAction || 'Consult a local agriculturist.'),
     lowConfidence: confidence < LOW_CONFIDENCE_THRESHOLD,
-    model: MODEL,
+    model: usedModel,
   }
 }
