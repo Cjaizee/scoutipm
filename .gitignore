@@ -135,4 +135,4 @@ dist
 .yarn/install-state.gz
 .pnp.*
 
-samples/
+samples/npm run ping
