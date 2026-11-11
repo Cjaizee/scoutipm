@@ -143,3 +143,4 @@ dist
 .pnp.*
 
 samples/npm run ping
+*.jpg
