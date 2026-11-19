@@ -119,13 +119,27 @@ function isYes(v) { return ['yes', 'y', '1', 'true'].includes(String(v).toLowerC
 function loadResults(tag) {
   const file = path.join(RESULTS_DIR, `${tag}.csv`)
   if (!fs.existsSync(file)) throw new Error(`No results for "${tag}" (${file})`)
-  return parseCsv(fs.readFileSync(file, 'utf8')).map((r) => ({
-    ...r,
-    confidence: Number(r.confidence),
-    correct: r.manual_correct !== '' ? isYes(r.manual_correct) : isYes(r.auto_correct),
-    reviewed: r.manual_correct !== '',
-    lowConfidence: String(r.lowConfidence).toLowerCase() === 'true',
-  }))
+
+  const labelMap = new Map()
+  if (fs.existsSync(LABELS_FILE)) {
+    parseCsv(fs.readFileSync(LABELS_FILE, 'utf8')).forEach((l) => labelMap.set(l.file, l))
+  }
+
+  return parseCsv(fs.readFileSync(file, 'utf8')).map((r) => {
+    const label = labelMap.get(r.file)
+    const truth = label ? label.truth : r.truth
+    const aliases = label ? label.aliases : ''
+    const isAutoCorrect = label ? autoCorrect(r.predicted, truth, aliases) : isYes(r.auto_correct)
+
+    return {
+      ...r,
+      truth,
+      confidence: Number(r.confidence),
+      correct: r.manual_correct !== '' ? isYes(r.manual_correct) : isAutoCorrect,
+      reviewed: r.manual_correct !== '',
+      lowConfidence: String(r.lowConfidence).toLowerCase() === 'true',
+    }
+  })
 }
 
 const pct = (x) => (x * 100).toFixed(1) + '%'

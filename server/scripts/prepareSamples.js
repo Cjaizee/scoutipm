@@ -20,6 +20,9 @@ const ALIASES = {
   'target spot': 'target spot|corynespora',
   'tomato yellow leaf curl virus': 'yellow leaf curl|tylcv|begomovirus',
   'tomato mosaic virus': 'mosaic|tomv|tobamovirus',
+  'cercospora leaf spot gray leaf spot': 'gray leaf spot|grey leaf spot|cercospora',
+  'common rust': 'common rust|puccinia sorghi',
+  'northern leaf blight': 'northern corn leaf blight|northern leaf blight|exserohilum turcicum',
   'healthy': 'healthy|no pest|no disease|no visible|no signs',
 }
 
@@ -73,8 +76,11 @@ for (const dir of classes) {
     .filter((f) => !labelsText.includes(`class=${dir.name}; orig=${f}`)) // skip photos already added
   const pick = shuffle(files).slice(0, perClass)
 
-  let truth = dir.name.replace(/___/g, ' ').replace(/_/g, ' ')
-    .replace(new RegExp(`^${crop}\\s*`, 'i'), '').trim() || dir.name
+  const rawLabel = dir.name.split('___')[1] || dir.name
+  let truth = rawLabel
+    .replace(/^\([^)]+\)_*/i, '') // removes "(maize)_" or "(maize)___"
+    .replace(/_/g, ' ')
+    .trim()
   truth = truth.charAt(0).toUpperCase() + truth.slice(1)
   const aliases = ALIASES[truth.toLowerCase()] || ''
   if (!aliases) console.log(`  (no aliases defined for "${truth}", add them to ALIASES)`)
