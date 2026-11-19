@@ -1,0 +1,101 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")   // pooled — used by the app at runtime
+  directUrl = env("DIRECT_URL")     // direct — used by prisma migrate only
+}
+
+// ── Enums ────────────────────────────────────────────────
+
+enum Role {
+  USER   // scout / supervisor / student
+  ADMIN
+}
+
+enum PestCategory {
+  INSECT
+  DISEASE
+  WEED
+  NUTRIENT_DEFICIENCY
+  OTHER
+}
+
+enum DiagnosisStatus {
+  PENDING    // waiting for AI
+  COMPLETED  // AI returned a result
+  FAILED     // AI timed out or errored
+  REJECTED   // photo was not crop/pest related
+}
+
+// ── Models ───────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String   // bcrypt hash — never store plain text
+  role         Role     @default(USER)  // always USER on register, never from request body
+  isActive     Boolean  @default(true)  // soft-disable instead of delete
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  reports Report[]
+  fields  Field[]
+}
+
+model Field {
+  id          String   @id @default(uuid())
+  name        String
+  crop        String
+  location    String?
+  createdById String
+  createdBy   User     @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  reports Report[]
+}
+
+model Report {
+  id            String       @id @default(uuid())
+  scoutId       String
+  scout         User         @relation(fields: [scoutId], references: [id], onDelete: Restrict)
+  fieldId       String
+  field         Field        @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+  pestCategory  PestCategory
+  severity      Int          // 1–5; enforced by DB CHECK in migration (see migrations/)
+  notes         String?
+  photoUrl      String       // public URL from Supabase Storage
+  photoPublicId String       // storage path — needed to delete the file later
+  latitude      Float?
+  longitude     Float?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  diagnosis Diagnosis?       // one report = at most one diagnosis
+
+  @@index([fieldId])
+  @@index([scoutId])
+  @@index([severity])
+  @@index([pestCategory])
+  @@index([createdAt])
+  @@index([fieldId, severity, createdAt])
+}
+
+model Diagnosis {
+  id                String          @id @default(uuid())
+  reportId          String          @unique   // one-to-one with Report
+  report            Report          @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  status            DiagnosisStatus @default(PENDING)
+  likelyCause       String?         // null while PENDING / FAILED / REJECTED
+  confidence        Float?          // 0.0–1.0; enforced by DB CHECK in migration
+  recommendedAction String?
+  lowConfidence     Boolean         @default(false)
+  model             String?         // which Gemini model was used
+  rawResponse       Json?           // full AI response saved for debugging
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+}
