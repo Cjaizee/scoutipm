@@ -3,8 +3,7 @@ import express from 'express'
 import helmet from 'helmet'
 import cors from 'cors'
 import { errorHandler } from './middleware/errorHandler.js'
-
-// import authRouter      from './routes/auth.js'
+import authRouter from './routes/auth.js'
 // import fieldsRouter    from './routes/fields.js'
 // import reportsRouter   from './routes/reports.js'
 // import dashboardRouter from './routes/dashboard.js'
@@ -23,7 +22,7 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() })
 })
 
-// app.use('/api/auth',      authRouter)
+app.use('/api/auth', authRouter)
 // app.use('/api/fields',    fieldsRouter)
 // app.use('/api/reports',   reportsRouter)
 // app.use('/api/dashboard', dashboardRouter)
