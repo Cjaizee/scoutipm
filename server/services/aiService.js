@@ -1,93 +1,83 @@
 import 'dotenv/config'
-import { GoogleGenAI, Type } from '@google/genai'
+import { GoogleGenAI } from '@google/genai'
+import { SYSTEM_PROMPT, PROMPT_VERSION, responseSchema, buildUserText } from './prompts.js'
+import {
+  sanitizeNotes, sanitizeShortField, sanitizeSeverity,
+  makeLeakDetector, normalizeDiagnosis,
+} from './guardrails.js'
+import { retrieveProfiles } from './retrieval.js'
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
-const LOW_CONFIDENCE_THRESHOLD = 0.5
-const TIMEOUT_MS = 30000
-
-//guardrail
-const SYSTEM_PROMPT = `You are an agricultural extension assistant helping field scouts
-in the Philippines do Integrated Pest Management (IPM) scouting.
-Crops are commonly rice, corn, tomato, eggplant, banana and leafy vegetables.
-
-Rules:
-- Base your answer on the scout's notes and the photo (if provided).
-- If the photo is unclear or the evidence is weak, say so and give LOW confidence.
-- Never claim certainty. Suggest the most likely cause only.
-- Recommend IPM-first actions: continued monitoring, field sanitation, cultural and
-  biological controls. Mention chemical control only as a last resort and advise
-  consulting a local agriculturist or the municipal agriculture office for it.
-- Keep recommendedAction under 60 words, in plain language.`
-
-const responseSchema = {
-  type: Type.OBJECT,
-  properties: {
-    likelyCause: { type: Type.STRING },
-    confidence: { type: Type.NUMBER, description: '0 to 1' },
-    recommendedAction: { type: Type.STRING },
-  },
-  required: ['likelyCause', 'confidence', 'recommendedAction'],
-}
+const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  httpOptions: { apiVersion: 'v1beta' },
+})
+const TIMEOUT_MS = 60000
+const leaks = makeLeakDetector(SYSTEM_PROMPT)
 
 function withTimeout(promise, ms) {
   return Promise.race([
     promise,
-    new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('AI request timed out')), ms)
-    ),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('AI request timed out')), ms)),
   ])
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function generateWithFallback(request) {
-  const models = [process.env.GEMINI_MODEL, process.env.GEMINI_FALLBACK_MODEL].filter(Boolean)
+  const models = [process.env.GEMINI_MODEL || 'gemini-2.5-flash', process.env.GEMINI_FALLBACK_MODEL].filter(Boolean)
   let lastError
   for (const model of models) {
-    for (let attempt = 1; attempt <= 2; attempt++) {
+    for (let attempt = 1; attempt <= 4; attempt++) {
       try {
-        const res = await withTimeout(
-          ai.models.generateContent({ ...request, model }),
-          TIMEOUT_MS
-        )
+        const res = await withTimeout(ai.models.generateContent({ ...request, model }), TIMEOUT_MS)
         return { res, model }
       } catch (err) {
         lastError = err
-        // Daily quota is gone for this model: retrying is pointless, go to the next model
         if (err.status === 429 && /PerDay/i.test(err.message)) break
         const retryable =
           err.status === 503 || err.status === 429 ||
           /timed out|fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN/i.test(
             err.message + ' ' + (err.cause?.code || '')
           )
-        if (!retryable) throw err          // bad key, bad model ID, etc. Fail fast
-        await sleep(2000 * attempt)        // short backoff, then retry
+        if (!retryable) throw err
+        await sleep(4000 * attempt)
       }
     }
   }
   throw lastError
 }
 
-export async function diagnoseReport({ crop, pestCategory, severity, notes, field, image }) {
-  // image (optional): { buffer: Buffer, mimeType: 'image/jpeg' }
-  const parts = []
-  if (image) {
-    parts.push({
-      inlineData: { mimeType: image.mimeType, data: image.buffer.toString('base64') },
-    })
-  }
-  parts.push({
-    text: `Crop: ${crop}
-Field: ${field || 'not specified'}
-Reported category: ${pestCategory}
-Severity (1-5, scout's estimate): ${severity}
-Scout notes: ${notes || 'none'}
-${image ? 'A photo is attached.' : 'No photo provided.'}`,
+export async function diagnoseReport({ crop, pestCategory, severity, notes, image }) {
+  const started = Date.now()
+  const safeCrop = sanitizeShortField(crop)
+  const safeCategory = sanitizeShortField(pestCategory)
+  const safeSeverity = sanitizeSeverity(severity)
+  const safeNotes = sanitizeNotes(notes)
+
+  const retrieval = await retrieveProfiles({
+    crop: safeCrop,
+    pestCategory: safeCategory,
+    notes: safeNotes.text,
   })
 
-  let response, usedModel
+  const parts = []
+  if (image) {
+    parts.push({ inlineData: { mimeType: image.mimeType, data: image.buffer.toString('base64') } })
+  }
+  parts.push({
+    text: buildUserText({
+      crop: safeCrop,
+      pestCategory: safeCategory,
+      severity: safeSeverity,
+      notes: safeNotes.text,
+      hasImage: Boolean(image),
+      profiles: retrieval.profiles,
+    }),
+  })
+
+  let out
   try {
-    const out = await generateWithFallback({
+    out = await generateWithFallback({
       contents: [{ role: 'user', parts }],
       config: {
         systemInstruction: SYSTEM_PROMPT,
@@ -96,26 +86,39 @@ ${image ? 'A photo is attached.' : 'No photo provided.'}`,
         temperature: 0.2,
       },
     })
-    response = out.res
-    usedModel = out.model
   } catch (err) {
     throw new Error(`AI diagnosis failed: ${err.message}`)
   }
 
-  let parsed
+  const rawText = out.res.text ?? '{}'
+  let parsed = {}
   try {
-    parsed = JSON.parse(response.text)
+    parsed = JSON.parse(rawText)
   } catch {
     throw new Error('AI returned invalid JSON')
   }
 
-  // Validate and clamp. Don't trust the model for the flag.
-  const confidence = Math.min(1, Math.max(0, Number(parsed.confidence) || 0))
+  const normalized = normalizeDiagnosis(parsed, {
+    hasImage: Boolean(image),
+    leaks,
+  })
+
+  const latencyMs = Date.now() - started
+
   return {
-    likelyCause: String(parsed.likelyCause || 'Unknown'),
-    confidence,
-    recommendedAction: String(parsed.recommendedAction || 'Consult a local agriculturist.'),
-    lowConfidence: confidence < LOW_CONFIDENCE_THRESHOLD,
-    model: usedModel,
+    ...normalized,
+    model: out.model,
+    rawResponse: {
+      promptVersion: PROMPT_VERSION,
+      model: out.model,
+      latencyMs,
+      notesFlagged: safeNotes.flagged,
+      retrieval: {
+        grounded: retrieval.grounded,
+        hits: retrieval.hits || [],
+        reason: retrieval.reason || null,
+      },
+      modelOutput: parsed,
+    },
   }
 }

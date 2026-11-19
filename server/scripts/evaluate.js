@@ -9,7 +9,7 @@ const SAMPLES_DIR = path.join(ROOT, 'samples')
 const LABELS_FILE = path.join(ROOT, 'eval', 'labels.csv')
 const RESULTS_DIR = path.join(ROOT, 'eval', 'results')
 
-const DELAY_MS = 7000                 // stay under free-tier rate limits
+const DELAY_MS = 5000                 // stay under free-tier rate limits
 const MAX_BYTES = 10 * 1024 * 1024    // skip huge photos (resize them first)
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' }
 const COLUMNS = ['file', 'crop', 'truth', 'predicted', 'confidence', 'lowConfidence',
