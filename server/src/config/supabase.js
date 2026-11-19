@@ -1,8 +1,14 @@
 import { createClient } from '@supabase/supabase-js'
 
-// Uses the SERVICE ROLE key — bypasses RLS for server-side storage operations.
-// ⚠️  Never expose SUPABASE_SERVICE_KEY to the client/frontend.
-export const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_KEY
-)
+const url = process.env.SUPABASE_URL
+const key = process.env.SUPABASE_SERVICE_KEY
+
+const isValidSupabaseUrl =
+  typeof url === 'string' &&
+  url.startsWith('https://') &&
+  !url.includes('[PROJECT-REF]')
+
+export const supabase =
+  isValidSupabaseUrl && key
+    ? createClient(url, key)
+    : null

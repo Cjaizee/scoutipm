@@ -1,0 +1,324 @@
+import { Router } from 'express'
+import multer from 'multer'
+import crypto from 'crypto'
+import { z } from 'zod'
+import { prisma } from '../config/prisma.js'
+import { supabase } from '../config/supabase.js'
+import { requireAuth, requireOwnerOrAdmin } from '../middleware/auth.js'
+import { diagnoseLimiter } from '../middleware/rateLimiter.js'
+import { AppError } from '../middleware/errorHandler.js'
+import { diagnoseReport } from '../../services/aiService.js'
+
+const router = Router()
+const BUCKET = process.env.SUPABASE_BUCKET || 'report-photos'
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (/^image\/(jpeg|png|webp)$/.test(file.mimetype)) cb(null, true)
+    else cb(new AppError(422, 'VALIDATION_ERROR', 'Use a JPG, PNG, or WebP image.'))
+  },
+})
+
+const CATEGORY_MAP = {
+  Insect: 'INSECT',
+  Disease: 'DISEASE',
+  Weed: 'WEED',
+  'Nutrient deficiency': 'NUTRIENT_DEFICIENCY',
+  Other: 'OTHER',
+  INSECT: 'INSECT',
+  DISEASE: 'DISEASE',
+  WEED: 'WEED',
+  NUTRIENT_DEFICIENCY: 'NUTRIENT_DEFICIENCY',
+  OTHER: 'OTHER',
+}
+
+const createReportSchema = z.object({
+  fieldId: z.string().uuid('Invalid field selection'),
+  pestCategory: z.string().transform((v, ctx) => {
+    const mapped = CATEGORY_MAP[v]
+    if (!mapped) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Invalid pest category' })
+      return z.NEVER
+    }
+    return mapped
+  }),
+  severity: z.coerce.number().int().min(1).max(5),
+  notes: z.string().trim().max(500).optional().nullable(),
+  latitude: z.coerce.number().min(-90).max(90).optional().nullable(),
+  longitude: z.coerce.number().min(-180).max(180).optional().nullable(),
+})
+
+const updateReportSchema = z.object({
+  severity: z.coerce.number().int().min(1).max(5).optional(),
+  notes: z.string().trim().max(500).optional().nullable(),
+})
+
+const reportInclude = {
+  scout: { select: { id: true, name: true, email: true } },
+  field: { select: { id: true, name: true, crop: true, location: true } },
+  diagnosis: true,
+}
+
+async function executeAndSaveDiagnosis({ reportId, crop, pestCategory, severity, notes, image }) {
+  try {
+    const aiResult = await diagnoseReport({
+      crop,
+      pestCategory,
+      severity,
+      notes: notes || '',
+      image,
+    })
+
+    if (!aiResult.imageValid) {
+      return await prisma.diagnosis.update({
+        where: { reportId },
+        data: {
+          status: 'REJECTED',
+          likelyCause: null,
+          confidence: aiResult.confidence ?? 0,
+          recommendedAction: null,
+          lowConfidence: true,
+          model: aiResult.model,
+          rawResponse: aiResult.rawResponse,
+        },
+      })
+    }
+
+    return await prisma.diagnosis.update({
+      where: { reportId },
+      data: {
+        status: 'COMPLETED',
+        likelyCause: aiResult.likelyCause,
+        confidence: aiResult.confidence,
+        recommendedAction: aiResult.recommendedAction,
+        lowConfidence: Boolean(aiResult.lowConfidence),
+        model: aiResult.model,
+        rawResponse: aiResult.rawResponse,
+      },
+    })
+  } catch (err) {
+    console.error(`[AI Diagnosis Failed] reportId=${reportId}:`, err.message)
+    return await prisma.diagnosis.update({
+      where: { reportId },
+      data: {
+        status: 'FAILED',
+        rawResponse: { error: err.message },
+      },
+    })
+  }
+}
+
+// GET /api/reports
+router.get('/', requireAuth, async (req, res, next) => {
+  try {
+    const { fieldId, crop, severity, status, from, to, q } = req.query
+    const where = {}
+
+    if (fieldId) where.fieldId = String(fieldId)
+    if (crop) where.field = { crop: String(crop) }
+    if (severity) where.severity = Number(severity)
+    if (status) where.diagnosis = { status: String(status) }
+
+    if (from || to) {
+      where.createdAt = {}
+      if (from) where.createdAt.gte = new Date(`${from}T00:00:00.000Z`)
+      if (to) where.createdAt.lte = new Date(`${to}T23:59:59.999Z`)
+    }
+
+    if (q) {
+      const term = String(q).trim()
+      where.OR = [
+        { notes: { contains: term, mode: 'insensitive' } },
+        { field: { name: { contains: term, mode: 'insensitive' } } },
+        { scout: { name: { contains: term, mode: 'insensitive' } } },
+        { diagnosis: { likelyCause: { contains: term, mode: 'insensitive' } } },
+      ]
+    }
+
+    const reports = await prisma.report.findMany({
+      where,
+      include: reportInclude,
+      orderBy: { createdAt: 'desc' },
+    })
+
+    res.json({ reports })
+  } catch (err) {
+    next(err)
+  }
+})
+
+// GET /api/reports/:id
+router.get('/:id', requireAuth, async (req, res, next) => {
+  try {
+    const report = await prisma.report.findUnique({
+      where: { id: req.params.id },
+      include: reportInclude,
+    })
+    if (!report) throw new AppError(404, 'NOT_FOUND', 'Report not found.')
+    res.json({ report })
+  } catch (err) {
+    next(err)
+  }
+})
+
+// POST /api/reports — Upload photo to Supabase, save Report, run Gemini + Pinecone RAG
+router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (req, res, next) => {
+  try {
+    if (!req.file) {
+      throw new AppError(422, 'VALIDATION_ERROR', 'A crop/pest photo is required.')
+    }
+
+    const parsed = createReportSchema.parse(req.body)
+    const field = await prisma.field.findUnique({ where: { id: parsed.fieldId } })
+    if (!field) throw new AppError(404, 'NOT_FOUND', 'Selected field does not exist.')
+
+    const ext = req.file.mimetype === 'image/png' ? 'png' : req.file.mimetype === 'image/webp' ? 'webp' : 'jpg'
+    const storagePath = `${req.user.id}/${Date.now()}-${crypto.randomUUID()}.${ext}`
+
+    const { error: uploadError } = await supabase.storage
+      .from(BUCKET)
+      .upload(storagePath, req.file.buffer, {
+        contentType: req.file.mimetype,
+        upsert: false,
+      })
+
+    if (uploadError) {
+      throw new AppError(502, 'STORAGE_ERROR', `Photo upload failed: ${uploadError.message}`)
+    }
+
+    const { data: publicUrlData } = supabase.storage.from(BUCKET).getPublicUrl(storagePath)
+
+    const report = await prisma.report.create({
+      data: {
+        scoutId: req.user.id,
+        fieldId: field.id,
+        pestCategory: parsed.pestCategory,
+        severity: parsed.severity,
+        notes: parsed.notes || null,
+        photoUrl: publicUrlData.publicUrl,
+        photoPublicId: storagePath,
+        latitude: parsed.latitude ?? null,
+        longitude: parsed.longitude ?? null,
+        diagnosis: {
+          create: { status: 'PENDING' },
+        },
+      },
+      include: reportInclude,
+    })
+
+    const diagnosis = await executeAndSaveDiagnosis({
+      reportId: report.id,
+      crop: field.crop,
+      pestCategory: parsed.pestCategory,
+      severity: parsed.severity,
+      notes: parsed.notes,
+      image: { buffer: req.file.buffer, mimeType: req.file.mimetype },
+    })
+
+    res.status(201).json({
+      report: { ...report, diagnosis },
+    })
+  } catch (err) {
+    next(err)
+  }
+})
+
+// POST /api/reports/:id/retry — Re-run AI diagnosis on an existing report
+router.post(
+  '/:id/retry',
+  requireAuth,
+  diagnoseLimiter,
+  requireOwnerOrAdmin(async (req) => {
+    const r = await prisma.report.findUnique({ where: { id: req.params.id }, select: { scoutId: true } })
+    return r?.scoutId
+  }),
+  async (req, res, next) => {
+    try {
+      const report = await prisma.report.findUnique({
+        where: { id: req.params.id },
+        include: reportInclude,
+      })
+      if (!report) throw new AppError(404, 'NOT_FOUND', 'Report not found.')
+
+      await prisma.diagnosis.upsert({
+        where: { reportId: report.id },
+        create: { reportId: report.id, status: 'PENDING' },
+        update: { status: 'PENDING' },
+      })
+
+      const { data: blob, error: dlError } = await supabase.storage
+        .from(BUCKET)
+        .download(report.photoPublicId)
+
+      if (dlError || !blob) {
+        throw new AppError(502, 'STORAGE_ERROR', 'Could not retrieve stored photo for retry.')
+      }
+
+      const buffer = Buffer.from(await blob.arrayBuffer())
+      const diagnosis = await executeAndSaveDiagnosis({
+        reportId: report.id,
+        crop: report.field.crop,
+        pestCategory: report.pestCategory,
+        severity: report.severity,
+        notes: report.notes,
+        image: { buffer, mimeType: blob.type || 'image/jpeg' },
+      })
+
+      res.json({ report: { ...report, diagnosis } })
+    } catch (err) {
+      next(err)
+    }
+  }
+)
+
+// PATCH /api/reports/:id
+router.patch(
+  '/:id',
+  requireAuth,
+  requireOwnerOrAdmin(async (req) => {
+    const r = await prisma.report.findUnique({ where: { id: req.params.id }, select: { scoutId: true } })
+    return r?.scoutId
+  }),
+  async (req, res, next) => {
+    try {
+      const data = updateReportSchema.parse(req.body)
+      const report = await prisma.report.update({
+        where: { id: req.params.id },
+        data,
+        include: reportInclude,
+      })
+      res.json({ report })
+    } catch (err) {
+      next(err)
+    }
+  }
+)
+
+// DELETE /api/reports/:id
+router.delete(
+  '/:id',
+  requireAuth,
+  requireOwnerOrAdmin(async (req) => {
+    const r = await prisma.report.findUnique({ where: { id: req.params.id }, select: { scoutId: true } })
+    return r?.scoutId
+  }),
+  async (req, res, next) => {
+    try {
+      const report = await prisma.report.findUnique({ where: { id: req.params.id } })
+      if (!report) throw new AppError(404, 'NOT_FOUND', 'Report not found.')
+
+      if (report.photoPublicId) {
+        await supabase.storage.from(BUCKET).remove([report.photoPublicId])
+      }
+
+      await prisma.report.delete({ where: { id: req.params.id } })
+      res.json({ deleted: true })
+    } catch (err) {
+      next(err)
+    }
+  }
+)
+
+export default router
