@@ -10,7 +10,7 @@ export function errorHandler(err, _req, res, _next) {
       error: {
         code: 'VALIDATION_ERROR',
         message: 'Invalid input.',
-        details: err.errors.map((e) => ({ field: e.path.join('.'), message: e.message })),
+        details: (err.issues || err.errors || []).map((e) => ({ field: e.path.join('.'), message: e.message })),
       },
     })
   }

@@ -36,6 +36,7 @@ const CATEGORY_MAP = {
 }
 
 const createReportSchema = z.object({
+  clientRequestId: z.string().uuid().optional(),
   fieldId: z.string().uuid('Invalid field selection'),
   pestCategory: z.string().transform((v, ctx) => {
     const mapped = CATEGORY_MAP[v]
@@ -140,8 +141,8 @@ router.get('/', requireAuth, privateResponse, async (req, res, next) => {
 
     // Exclude admin reports for regular scouts, and filter to own reports if scope === 'mine'
     if (req.user.role !== 'ADMIN' && scope === 'mine') {
-    where.scoutId = req.user.id
-  }
+      where.scoutId = req.user.id
+    }
 
     const reports = await prisma.report.findMany({
       where,
@@ -174,12 +175,22 @@ router.get('/:id', requireAuth, privateResponse, async (req, res, next) => {
 
 // POST /api/reports — Upload photo to Supabase, save Report, run Gemini + Pinecone RAG
 router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (req, res, next) => {
+  let clientRequestId
+  let uploadedPath
   try {
     if (!req.file) {
       throw new AppError(422, 'VALIDATION_ERROR', 'A crop/pest photo is required.')
     }
 
     const parsed = createReportSchema.parse(req.body)
+    clientRequestId = parsed.clientRequestId
+    if (clientRequestId) {
+      const existing = await prisma.report.findUnique({ where: { id: clientRequestId }, include: reportInclude })
+      if (existing) {
+        if (existing.scoutId !== req.user.id) throw new AppError(409, 'CONFLICT', 'This submission ID cannot be used.')
+        return res.json({ report: existing })
+      }
+    }
     const field = await prisma.field.findUnique({ where: { id: parsed.fieldId } })
     if (!field) throw new AppError(404, 'NOT_FOUND', 'Selected field does not exist.')
 
@@ -197,10 +208,13 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
       throw new AppError(502, 'STORAGE_ERROR', `Photo upload failed: ${uploadError.message}`)
     }
 
+    uploadedPath = storagePath
+
     const { data: publicUrlData } = supabase.storage.from(BUCKET).getPublicUrl(storagePath)
 
     const report = await prisma.report.create({
       data: {
+        ...(clientRequestId ? { id: clientRequestId } : {}),
         scoutId: req.user.id,
         fieldId: field.id,
         pestCategory: parsed.pestCategory,
@@ -230,6 +244,16 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
       report: { ...report, diagnosis },
     })
   } catch (err) {
+    // A retry racing with the original upload must return the same report.
+    if (clientRequestId && err.code === 'P2002') {
+      try {
+        const existing = await prisma.report.findFirst({
+          where: { id: clientRequestId, scoutId: req.user.id }, include: reportInclude,
+        })
+        if (uploadedPath) await supabase.storage.from(BUCKET).remove([uploadedPath])
+        if (existing) return res.json({ report: existing })
+      } catch (lookupError) { return next(lookupError) }
+    }
     next(err)
   }
 })
