@@ -37,7 +37,7 @@ export async function localReports(userId) {
   return all.filter(report => report.userId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
-// Decode only to bind local data to a session. The server still verifies the JWT.
+// JWT decoding identifies local ownership; verification stays on the server.
 export function sessionUserId() {
   try {
     const part = getToken().split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
@@ -92,14 +92,14 @@ export function syncReports(userId) {
       if (report.status === 'synced' || report.status === 'failed') continue
       if (!navigator.onLine || sessionUserId() !== userId) break
       await saveLocalReport({ ...report, status: 'syncing', message: 'Uploading report. AI diagnosis runs online.' })
-      // Saving to IndexedDB yields control; the account may have changed meanwhile.
+      // Recheck ownership after the asynchronous save.
       if (sessionUserId() !== userId) break
       try {
         const data = await apiFetch('/reports', {
           method: 'POST', body: reportFormData(report), signal: AbortSignal.timeout(120000),
         })
         if (!data.report?.id) throw new Error('The server did not confirm this report. It will be retried.')
-        // Keep a receipt but release the locally stored photo only after acknowledgement.
+        // Release the photo only after the server confirms receipt.
         await saveLocalReport({
           ...report, photo: null, status: 'synced', serverId: data.report.id,
           message: data.report.diagnosis?.status === 'COMPLETED'
@@ -120,7 +120,7 @@ export function syncReports(userId) {
       }
     }
   }
-  // A cross-tab lock avoids simultaneous upload attempts; report IDs also protect the server.
+  // Serialize uploads across tabs; submission IDs prevent server duplicates.
   const work = () => navigator.locks
     ? navigator.locks.request('scoutipm-report-sync', run)
     : run()

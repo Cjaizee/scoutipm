@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken'
 import { prisma } from '../config/prisma.js'
 
-// Verifies Bearer JWT and re-fetches user from DB so role/status changes apply immediately
+// Reload role/status so account changes apply immediately.
 export async function requireAuth(req, res, next) {
   const authHeader = req.headers.authorization
 
@@ -16,7 +16,6 @@ export async function requireAuth(req, res, next) {
   try {
     const payload = jwt.verify(token, process.env.JWT_SECRET)
 
-    // sub contains the user ID
     const user = await prisma.user.findUnique({
       where: { id: payload.sub },
       select: {
@@ -48,8 +47,7 @@ export async function requireAuth(req, res, next) {
         error: { code: 'UNAUTHORIZED', message: 'Invalid token.' },
       })
     }
-    // A database/network outage does not mean the JWT is invalid. Keep access
-    // denied for this request without telling clients to erase a valid session.
+    // Database outages must not invalidate a valid session.
     console.error('[Auth verification unavailable]', err.code || err.name)
     return res.status(503).json({
       error: { code: 'AUTH_UNAVAILABLE', message: 'Session verification is temporarily unavailable. Please try again when connected.' },
@@ -57,7 +55,6 @@ export async function requireAuth(req, res, next) {
   }
 }
 
-// Restricts route to ADMIN role
 export function requireAdmin(req, res, next) {
   if (!req.user || req.user.role !== 'ADMIN') {
     return res.status(403).json({
@@ -67,7 +64,6 @@ export function requireAdmin(req, res, next) {
   next()
 }
 
-// Allows access only if requester owns the resource or is an ADMIN
 export function requireOwnerOrAdmin(getOwnerIdFn) {
   return async (req, res, next) => {
     try {

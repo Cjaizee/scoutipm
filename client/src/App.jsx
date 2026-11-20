@@ -38,7 +38,7 @@ async function compressImage(file) {
     if (typeof createImageBitmap === 'function') {
       img = await createImageBitmap(file)
     } else {
-      // Decode entirely on the device, including browsers without ImageBitmap.
+      // Local fallback for browsers without ImageBitmap.
       const source = await new Promise((resolve, reject) => {
         const reader = new FileReader()
         reader.onload = () => resolve(reader.result)
@@ -407,7 +407,6 @@ function ReportsPage({ user, onlyReview = false }) {
   // Scout scope ('shared' = fellow scouts excluding admins, 'mine' = own reports)
   const [scope, setScope] = useState('shared')
 
-  // Admin & shared filter inputs
   const [fieldId, setFieldId] = useState('')
   const [crop, setCrop] = useState('All crops')
   const [severity, setSeverity] = useState('')
@@ -505,7 +504,6 @@ function ReportsPage({ user, onlyReview = false }) {
       </div>
 
       {isAdmin ? (
-        /* Full Admin Filter Card */
         <div className="card" style={{ marginBottom: 14, padding: '14px 18px' }}>
           <button
             type="button"
@@ -600,7 +598,6 @@ function ReportsPage({ user, onlyReview = false }) {
           )}
         </div>
       ) : (
-        /* Streamlined Scout Filter Bar: Scope Toggle + Optional Date */
         <div
           className="card"
           style={{
@@ -658,8 +655,6 @@ function ReportsPage({ user, onlyReview = false }) {
           </div>
         </div>
       )}
-
-      {/* Search & New Report Row */}
       <div style={{ display: 'flex', gap: 12, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
         <input
           type="search"
@@ -670,8 +665,6 @@ function ReportsPage({ user, onlyReview = false }) {
         />
         <Link className="btn" to="/report/new">＋ {t('newReport')}</Link>
       </div>
-
-      {/* Reports Table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="tw">
           <table>
@@ -744,8 +737,6 @@ function ReportsPage({ user, onlyReview = false }) {
           </table>
         </div>
       </div>
-
-      {/* Pagination Footer */}
       {reports.length > 0 && (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, flexWrap: 'wrap', gap: 10 }}>
           <div className="sm mu">
@@ -869,7 +860,6 @@ function NewReportPage({ user, showToast }) {
         style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.35fr)', alignItems: 'start' }}
         onSubmit={handleSubmit}
       >
-        {/* Left Card: Photo Upload */}
         <div className="card">
           <h3 style={{ marginBottom: 14 }}>1. Photo (required)</h3>
           <div
@@ -916,8 +906,6 @@ function NewReportPage({ user, showToast }) {
             Photos are compressed before upload to save mobile data.
           </div>
         </div>
-
-        {/* Right Card: Report Details */}
         <div className="card">
           <h3 style={{ marginBottom: 14 }}>2. Report details</h3>
           <label>
@@ -987,8 +975,6 @@ function NewReportPage({ user, showToast }) {
               placeholder="Describe what you see on the plants..."
             />
           </label>
-
-          {/* Scout-Friendly Location Pill */}
           <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <span className="b">
               📍 {selectedField?.location || 'Field location'}
@@ -1102,8 +1088,6 @@ function ReportDetailPage({ user, showToast }) {
       <div style={{ marginBottom: 10 }}>
         <Link to="/reports" className="sm" style={{ color: 'var(--f)', fontWeight: 600 }}>← Back to reports</Link>
       </div>
-
-      {/* Top Header Card */}
       <div className="page-header-card">
         <div>
           <h1>{report.field?.name} · {report.field?.crop}</h1>
@@ -1129,7 +1113,6 @@ function ReportDetailPage({ user, showToast }) {
       </div>
 
       <div className="g" style={{ gridTemplateColumns: 'minmax(0, 1.05fr) minmax(0, 1fr)', alignItems: 'start' }}>
-        {/* Left Card: Photo + Metadata */}
         <div className="card">
           {report.photoUrl && (
             <img
@@ -1208,8 +1191,6 @@ function ReportDetailPage({ user, showToast }) {
             </div>
           )}
         </div>
-
-        {/* Right Card: AI Diagnosis & Edge-Case States */}
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
             <h2>AI Diagnosis</h2>
@@ -1429,7 +1410,6 @@ function FieldsPage({ user, showToast }) {
       </div>
 
       <div className="g" style={{ gridTemplateColumns: 'minmax(0, 1.8fr) minmax(0, 1fr)', alignItems: 'start' }}>
-        {/* Left Table */}
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div className="tw">
             <table>
@@ -1536,8 +1516,6 @@ function FieldsPage({ user, showToast }) {
             </table>
           </div>
         </div>
-
-        {/* Right Add Field Form */}
         <form className="card" onSubmit={handleAdd}>
           <h3>Add field</h3>
           <label style={{ marginTop: 14 }}>
@@ -1630,7 +1608,6 @@ function DashboardPage({ user }) {
   const deltas = data?.deltas || {}
   const reports = data?.reports || []
 
-  // 1. Reports over time (grouped by date)
   const dayMap = new Map()
   ;[...reports].reverse().forEach((r) => {
     const label = new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
@@ -1638,7 +1615,6 @@ function DashboardPage({ user }) {
   })
   const overTimeData = Array.from(dayMap.entries()).map(([date, count]) => ({ date, count }))
 
-  // 2. Reports by pest type
   const pestOrder = [
     ['INSECT', 'Insect'],
     ['DISEASE', 'Disease'],
@@ -1651,14 +1627,12 @@ function DashboardPage({ user }) {
     count: reports.filter((r) => (r.pestCategory || '').toUpperCase() === key || r.pestCategory === label).length,
   }))
 
-  // 3. Reports by crop
   const cropCounts = CROPS.map((c) => {
     const count = reports.filter((r) => r.field?.crop === c).length
     const pct = reports.length ? Math.round((count / reports.length) * 100) : 0
     return { name: c, value: count, pct, color: CROP_COLORS[c] || '#1e5641' }
   }).filter((c) => c.value > 0)
 
-  // 4. High-severity cases
   const highCases = reports.filter((r) => r.severity >= 4).slice(0, 6)
 
   // 5. Map markers (fields with coordinates or deterministic layout positions)
@@ -1680,7 +1654,6 @@ function DashboardPage({ user }) {
 
   return (
     <>
-      {/* Top Filter Bar */}
       <div className="page-header-card">
         <div>
           <h1>{isAdmin ? t('adminDashboard') : t('dashboard')}</h1>
@@ -1707,8 +1680,6 @@ function DashboardPage({ user }) {
           </label>
         </div>
       </div>
-
-      {/* Row 1: 3 Analytics Charts */}
       <div className="g g3" style={{ marginBottom: 16 }}>
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -1794,8 +1765,6 @@ function DashboardPage({ user }) {
           )}
         </div>
       </div>
-
-      {/* Row 2: KPI Cards (+ Admin Map) */}
       {isAdmin ? (
         <div className="g" style={{ gridTemplateColumns: 'minmax(0, 1.55fr) minmax(0, 1fr)', marginBottom: 20 }}>
           <div className="g g3">
@@ -1942,8 +1911,6 @@ function DashboardPage({ user }) {
           </div>
         </div>
       )}
-
-      {/* Row 3: High-Severity Cases Table */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <h2>{t('highSeverityCases')}</h2>
         {isAdmin && (
@@ -2043,7 +2010,6 @@ function UsersPage({ currentUser, showToast }) {
   const [page, setPage] = useState(1)
   const [openMenuId, setOpenMenuId] = useState(null)
 
-  // Modals
   const [showCreate, setShowCreate] = useState(false)
   const [createForm, setCreateForm] = useState({ name: '', email: '', password: '', role: 'USER' })
   const [creating, setCreating] = useState(false)
@@ -2152,8 +2118,6 @@ function UsersPage({ currentUser, showToast }) {
           ＋ Create account
         </button>
       </div>
-
-      {/* Search + Role/Status Filters */}
       <div style={{ display: 'flex', gap: 12, marginBottom: 14, flexWrap: 'wrap', alignItems: 'end' }}>
         <input
           type="search"
@@ -2179,8 +2143,6 @@ function UsersPage({ currentUser, showToast }) {
           </select>
         </label>
       </div>
-
-      {/* Users Table */}
       <div className="card" style={{ padding: 0, overflow: 'visible' }}>
         <div className="tw" style={{ overflow: 'visible' }}>
           <table>
@@ -2311,8 +2273,6 @@ function UsersPage({ currentUser, showToast }) {
           </table>
         </div>
       </div>
-
-      {/* Pagination Footer */}
       {filtered.length > 0 && (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
           <div className="sm mu">
@@ -2327,8 +2287,6 @@ function UsersPage({ currentUser, showToast }) {
           </div>
         </div>
       )}
-
-      {/* Create Account Modal */}
       {showCreate && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}>
           <form className="card" style={{ width: '100%', maxWidth: 420 }} onSubmit={handleCreateUser}>
@@ -2364,8 +2322,6 @@ function UsersPage({ currentUser, showToast }) {
           </form>
         </div>
       )}
-
-      {/* Reset Password Modal */}
       {resetUser && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}>
           <form className="card" style={{ width: '100%', maxWidth: 400 }} onSubmit={handleResetPassword}>
@@ -2465,8 +2421,6 @@ function SettingsPage({ showToast }) {
           </button>
         </div>
       </div>
-
-      {/* Low-confidence threshold */}
       <div className="card" style={{ marginBottom: 16 }}>
         <h3>Low-confidence threshold</h3>
         <p className="sm mu" style={{ margin: '4px 0 16px' }}>
@@ -2504,8 +2458,6 @@ function SettingsPage({ showToast }) {
           </span>
         </div>
       </div>
-
-      {/* Middle 2-Column Cards */}
       <div className="g g2" style={{ marginBottom: 16 }}>
         <div className="card">
           <h3>Severity alert level</h3>
@@ -2577,8 +2529,6 @@ function SettingsPage({ showToast }) {
           </label>
         </div>
       </div>
-
-      {/* Allow new registrations */}
       <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
         <div>
           <h3>Allow new registrations</h3>
