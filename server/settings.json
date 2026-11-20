@@ -1,0 +1,7 @@
+{
+  "lowConfidenceThreshold": 60,
+  "severityAlertLevel": 4,
+  "defaultInterfaceLang": "en",
+  "aiDiagnosisLang": "same",
+  "allowRegistrations": false
+}
