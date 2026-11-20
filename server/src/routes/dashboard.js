@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { reportVisibilityWhere, privateResponse } from '../middleware/reportVisibility.js'
 import { prisma } from '../config/prisma.js'
 import { requireAuth } from '../middleware/auth.js'
 
@@ -23,10 +24,10 @@ function summarize(reports) {
   }
 }
 
-router.get('/', requireAuth, async (req, res, next) => {
+router.get('/', requireAuth, privateResponse, async (req, res, next) => {
   try {
     const { crop, from, to } = req.query
-    const baseWhere = {}
+    const baseWhere = reportVisibilityWhere(req.user)
     if (crop && crop !== 'All crops') baseWhere.field = { crop: String(crop) }
 
     const where = { ...baseWhere }
