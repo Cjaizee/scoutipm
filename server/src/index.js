@@ -16,17 +16,17 @@ app.use(helmet())
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173', credentials: true }))
 app.use(express.json())
 
-app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', mode: useSandbox ? 'sandbox' : 'production', timestamp: new Date().toISOString() })
-})
-
 const useSandbox =
   process.env.USE_DEV_SANDBOX === 'true' ||
   !process.env.DATABASE_URL ||
   process.env.DATABASE_URL.includes('[PROJECT-REF]')
 
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok', mode: useSandbox ? 'sandbox' : 'production', timestamp: new Date().toISOString() })
+})
+
 if (useSandbox) {
-  console.log('⚠️  Running in local Dev Sandbox mode (in-memory DB + real Gemini/Pinecone RAG)')
+  console.log('Running in local Dev Sandbox mode (in-memory DB + real Gemini/Pinecone RAG)')
   app.use('/api', devMockRouter)
 } else {
   app.use('/api/auth', authRouter)
