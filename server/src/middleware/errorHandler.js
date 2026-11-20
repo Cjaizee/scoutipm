@@ -1,7 +1,3 @@
-// Global error handler — registered last in index.js.
-// Normalizes all errors to: { error: { code, message } }
-// AppError is for intentional errors thrown by controllers.
-
 export function errorHandler(err, _req, res, _next) {
   console.error(`[ERROR] ${err.message}`, err.stack)
 
@@ -10,7 +6,7 @@ export function errorHandler(err, _req, res, _next) {
       error: {
         code: 'VALIDATION_ERROR',
         message: 'Invalid input.',
-        details: err.errors.map((e) => ({ field: e.path.join('.'), message: e.message })),
+        details: (err.issues || err.errors || []).map((e) => ({ field: e.path.join('.'), message: e.message })),
       },
     })
   }
@@ -47,7 +43,6 @@ export function errorHandler(err, _req, res, _next) {
   })
 }
 
-// Usage: throw new AppError(404, 'NOT_FOUND', 'Report not found.')
 export class AppError extends Error {
   constructor(statusCode, code, message) {
     super(message)

@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Routes, Route, Navigate, Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { apiFetch, getToken, setToken } from './api.js'
+import OfflineReports from './OfflineReports.jsx'
+import { availableFields, queueReport, syncReports } from './offlineReports.js'
 import { LangProvider, useLang } from './i18n.jsx'
 import {
   ResponsiveContainer,
@@ -28,38 +30,39 @@ const CAT_LABEL = {
 }
 const CROPS = ['Rice', 'Corn', 'Tomato', 'Banana', 'Other']
 
-function compressImage(file) {
-  return new Promise((resolve, reject) => {
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
-      return reject(new Error('Use a JPG, PNG or WebP image.'))
+async function compressImage(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error('Use a JPG, PNG or WebP image.')
+  if (file.size > 5 * 1048576) throw new Error('Photo is larger than 5 MB. Choose a smaller one.')
+  let img
+  try {
+    if (typeof createImageBitmap === 'function') {
+      img = await createImageBitmap(file)
+    } else {
+      // Local fallback for browsers without ImageBitmap.
+      const source = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result)
+        reader.onerror = () => reject(reader.error)
+        reader.readAsDataURL(file)
+      })
+      img = await new Promise((resolve, reject) => {
+        const image = new Image()
+        image.onload = () => resolve(image)
+        image.onerror = reject
+        image.src = source
+      })
     }
-    if (file.size > 5 * 1048576) {
-      return reject(new Error('Photo is larger than 5 MB. Choose a smaller one.'))
-    }
-    const img = new Image()
-    const url = URL.createObjectURL(file)
-    img.onload = () => {
-      const scale = Math.min(1, 800 / Math.max(img.width, img.height))
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.round(img.width * scale)
-      canvas.height = Math.round(img.height * scale)
-      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
-      URL.revokeObjectURL(url)
-      canvas.toBlob(
-        (blob) => {
-          if (!blob) return reject(new Error('Failed to compress image.'))
-          resolve({
-            blob,
-            previewUrl: URL.createObjectURL(blob),
-          })
-        },
-        'image/jpeg',
-        0.8
-      )
-    }
-    img.onerror = () => reject(new Error('This file could not be read as an image.'))
-    img.src = url
-  })
+  } catch { throw new Error('This file could not be read as an image.') }
+  try {
+    const scale = Math.min(1, 800 / Math.max(img.width, img.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(img.width * scale))
+    canvas.height = Math.max(1, Math.round(img.height * scale))
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8))
+    if (!blob) throw new Error('Failed to compress image.')
+    return { blob, previewUrl: canvas.toDataURL('image/jpeg', 0.8) }
+  } finally { img.close?.() }
 }
 
 function StatusBadge({ diagnosis }) {
@@ -408,7 +411,6 @@ function ReportsPage({ user, onlyReview = false }) {
   // Scout scope ('shared' = fellow scouts excluding admins, 'mine' = own reports)
   const [scope, setScope] = useState('shared')
 
-  // Admin & shared filter inputs
   const [fieldId, setFieldId] = useState('')
   const [crop, setCrop] = useState('All crops')
   const [severity, setSeverity] = useState('')
@@ -428,8 +430,9 @@ function ReportsPage({ user, onlyReview = false }) {
     }
   }, [isAdmin])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal) => {
     setLoading(true)
+    setReports([])
     try {
       const params = new URLSearchParams()
       if (!isAdmin && scope === 'mine') params.set('scope', 'mine')
@@ -441,7 +444,8 @@ function ReportsPage({ user, onlyReview = false }) {
       if (to) params.set('to', to)
       if (q.trim()) params.set('q', q.trim())
 
-      const data = await apiFetch(`/reports?${params.toString()}`)
+      const data = await apiFetch(`/reports?${params.toString()}`, { signal })
+      if (signal?.aborted) return
       let list = data.reports || []
       if (onlyReview) {
         list = list.filter(
@@ -453,13 +457,22 @@ function ReportsPage({ user, onlyReview = false }) {
       }
       setReports(list)
       setPage(1)
+    } catch (err) {
+      if (err.name !== 'AbortError') console.error(err)
     } finally {
-      setLoading(false)
+      if (!signal?.aborted) setLoading(false)
     }
   }, [isAdmin, scope, fieldId, crop, severity, status, from, to, q, onlyReview])
 
   useEffect(() => {
-    load()
+    const controller = new AbortController()
+    load(controller.signal)
+    const refresh = () => load(controller.signal)
+    window.addEventListener('offline-report-synced', refresh)
+    return () => {
+      controller.abort()
+      window.removeEventListener('offline-report-synced', refresh)
+    }
   }, [load])
 
   function handleReset() {
@@ -495,7 +508,6 @@ function ReportsPage({ user, onlyReview = false }) {
       </div>
 
       {isAdmin ? (
-        /* Full Admin Filter Card */
         <div className="card" style={{ marginBottom: 14, padding: '14px 18px' }}>
           <button
             type="button"
@@ -582,7 +594,7 @@ function ReportsPage({ user, onlyReview = false }) {
                 <button type="button" className="btn s" onClick={handleReset} style={{ flex: 1 }}>
                   Reset
                 </button>
-                <button type="button" className="btn" onClick={load} style={{ flex: 1 }}>
+                <button type="button" className="btn" onClick={() => load()} style={{ flex: 1 }}>
                   Apply
                 </button>
               </div>
@@ -590,7 +602,6 @@ function ReportsPage({ user, onlyReview = false }) {
           )}
         </div>
       ) : (
-        /* Streamlined Scout Filter Bar: Scope Toggle + Optional Date */
         <div
           className="card"
           style={{
@@ -648,8 +659,6 @@ function ReportsPage({ user, onlyReview = false }) {
           </div>
         </div>
       )}
-
-      {/* Search & New Report Row */}
       <div style={{ display: 'flex', gap: 12, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
         <input
           type="search"
@@ -660,8 +669,6 @@ function ReportsPage({ user, onlyReview = false }) {
         />
         <Link className="btn" to="/report/new">＋ {t('newReport')}</Link>
       </div>
-
-      {/* Reports Table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="tw">
           <table>
@@ -734,8 +741,6 @@ function ReportsPage({ user, onlyReview = false }) {
           </table>
         </div>
       </div>
-
-      {/* Pagination Footer */}
       {reports.length > 0 && (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, flexWrap: 'wrap', gap: 10 }}>
           <div className="sm mu">
@@ -778,7 +783,7 @@ function ReportsPage({ user, onlyReview = false }) {
   )
 }
 
-function NewReportPage({ showToast }) {
+function NewReportPage({ user, showToast }) {
   const { t, lang } = useLang()
   const [diagLang, setDiagLang] = useState(lang || 'en')
   const [fields, setFields] = useState([])
@@ -792,13 +797,15 @@ function NewReportPage({ showToast }) {
   const [submitting, setSubmitting] = useState(false)
   const navigate = useNavigate()
   const selectedField = fields.find((f) => f.id === fieldId)
-  
 
- useEffect(() => {
-    apiFetch('/fields').then((d) => {
-      setFields(d.fields || [])
-      if (d.fields?.[0]) setFieldId(d.fields[0].id)
-    })
+  useEffect(() => {
+    availableFields(user.id)
+      .then((rows) => {
+        setFields(rows)
+        if (rows[0]) setFieldId(rows[0].id)
+      })
+      .catch((err) => setError(err.message))
+
     apiFetch('/auth/config')
       .then((cfg) => {
         if (cfg?.aiDiagnosisLang === 'en' || cfg?.aiDiagnosisLang === 'tl') {
@@ -808,6 +815,7 @@ function NewReportPage({ showToast }) {
         }
       })
       .catch(() => {})
+
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) =>
@@ -818,7 +826,7 @@ function NewReportPage({ showToast }) {
         () => {}
       )
     }
-  }, [lang])
+  }, [user.id, lang])
 
   async function processFile(file) {
     if (!file) return
@@ -840,19 +848,20 @@ function NewReportPage({ showToast }) {
     setSubmitting(true)
     setError('')
     try {
-      const formData = new FormData()
-      formData.append('photo', photo.blob, 'scout-photo.jpg')
-      formData.append('fieldId', fieldId)
-      formData.append('pestCategory', pestCategory)
-      formData.append('severity', String(severity))
-      formData.append('lang', diagLang)
-      if (notes.trim()) formData.append('notes', notes.trim())
-      if (coords.latitude) formData.append('latitude', coords.latitude)
-      if (coords.longitude) formData.append('longitude', coords.longitude)
-
-      const data = await apiFetch('/reports', { method: 'POST', body: formData })
-      showToast('Report saved & AI diagnosis complete!')
-      navigate(`/report/${data.report.id}`)
+      await queueReport(user.id, {
+  photo: photo.blob,
+  fieldId,
+  fieldName: selectedField?.name,
+  pestCategory,
+  severity,
+  notes: notes.trim(),
+  lang: diagLang,
+  latitude: coords.latitude,
+  longitude: coords.longitude,
+})
+      showToast('Report saved on this device. It will sync automatically when connected.')
+      syncReports(user.id).catch(() => {})
+      navigate('/reports')
     } catch (err) {
       setError(err.message)
       showToast(err.message, true)
@@ -875,7 +884,6 @@ function NewReportPage({ showToast }) {
         style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.35fr)', alignItems: 'start' }}
         onSubmit={handleSubmit}
       >
-        {/* Left Card: Photo Upload */}
         <div className="card">
           <h3 style={{ marginBottom: 14 }}>1. Photo (required)</h3>
           <div
@@ -1002,8 +1010,6 @@ function NewReportPage({ showToast }) {
               placeholder="Describe what you see on the plants..."
             />
           </label>
-
-          {/* Scout-Friendly Location Pill */}
           <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <span className="b">
               📍 {selectedField?.location || 'Field location'}
@@ -1035,7 +1041,7 @@ function NewReportPage({ showToast }) {
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
             <Link to="/reports" className="btn s">{t('cancel')}</Link>
             <button className="btn" type="submit" disabled={submitting}>
-              {submitting ? 'Analyzing...' : t('submitAnalyze')}
+              {submitting ? 'Saving on device...' : 'Save report'}
             </button>
           </div>
         </div>
@@ -1063,7 +1069,7 @@ function ReportDetailPage({ user, showToast }) {
   }, [id])
 
   useEffect(() => {
-    load()
+    load().catch(err => showToast(err.message, true))
   }, [load])
 
   async function handleSaveEdit(e) {
@@ -1121,8 +1127,6 @@ function ReportDetailPage({ user, showToast }) {
       <div style={{ marginBottom: 10 }}>
         <Link to="/reports" className="sm" style={{ color: 'var(--f)', fontWeight: 600 }}>← Back to reports</Link>
       </div>
-
-      {/* Top Header Card */}
       <div className="page-header-card">
         <div>
           <h1>{report.field?.name} · {report.field?.crop}</h1>
@@ -1148,7 +1152,6 @@ function ReportDetailPage({ user, showToast }) {
       </div>
 
       <div className="g" style={{ gridTemplateColumns: 'minmax(0, 1.05fr) minmax(0, 1fr)', alignItems: 'start' }}>
-        {/* Left Card: Photo + Metadata */}
         <div className="card">
           {report.photoUrl && (
             <img
@@ -1227,8 +1230,6 @@ function ReportDetailPage({ user, showToast }) {
             </div>
           )}
         </div>
-
-        {/* Right Card: AI Diagnosis & Edge-Case States */}
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
             <h2>AI Diagnosis</h2>
@@ -1455,7 +1456,6 @@ function FieldsPage({ user, showToast }) {
       </div>
 
       <div className="g" style={{ gridTemplateColumns: 'minmax(0, 1.8fr) minmax(0, 1fr)', alignItems: 'start' }}>
-        {/* Left Table */}
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div className="tw">
             <table>
@@ -1562,8 +1562,6 @@ function FieldsPage({ user, showToast }) {
             </table>
           </div>
         </div>
-
-        {/* Right Add Field Form */}
         <form className="card" onSubmit={handleAdd}>
           <h3>Add field</h3>
           <label style={{ marginTop: 14 }}>
@@ -1656,7 +1654,6 @@ function DashboardPage({ user }) {
   const deltas = data?.deltas || {}
   const reports = data?.reports || []
 
-  // 1. Reports over time (grouped by date)
   const dayMap = new Map()
   ;[...reports].reverse().forEach((r) => {
     const label = new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
@@ -1664,7 +1661,6 @@ function DashboardPage({ user }) {
   })
   const overTimeData = Array.from(dayMap.entries()).map(([date, count]) => ({ date, count }))
 
-  // 2. Reports by pest type
   const pestOrder = [
     ['INSECT', 'Insect'],
     ['DISEASE', 'Disease'],
@@ -1677,14 +1673,12 @@ function DashboardPage({ user }) {
     count: reports.filter((r) => (r.pestCategory || '').toUpperCase() === key || r.pestCategory === label).length,
   }))
 
-  // 3. Reports by crop
   const cropCounts = CROPS.map((c) => {
     const count = reports.filter((r) => r.field?.crop === c).length
     const pct = reports.length ? Math.round((count / reports.length) * 100) : 0
     return { name: c, value: count, pct, color: CROP_COLORS[c] || '#1e5641' }
   }).filter((c) => c.value > 0)
 
-  // 4. High-severity cases
   const highCases = reports.filter((r) => r.severity >= 4).slice(0, 6)
 
   // 5. Map markers (fields with coordinates or deterministic layout positions)
@@ -1706,7 +1700,6 @@ function DashboardPage({ user }) {
 
   return (
     <>
-      {/* Top Filter Bar */}
       <div className="page-header-card">
         <div>
           <h1>{isAdmin ? t('adminDashboard') : t('dashboard')}</h1>
@@ -1733,8 +1726,6 @@ function DashboardPage({ user }) {
           </label>
         </div>
       </div>
-
-      {/* Row 1: 3 Analytics Charts */}
       <div className="g g3" style={{ marginBottom: 16 }}>
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -1820,8 +1811,6 @@ function DashboardPage({ user }) {
           )}
         </div>
       </div>
-
-      {/* Row 2: KPI Cards (+ Admin Map) */}
       {isAdmin ? (
         <div className="g" style={{ gridTemplateColumns: 'minmax(0, 1.55fr) minmax(0, 1fr)', marginBottom: 20 }}>
           <div className="g g3">
@@ -1968,8 +1957,6 @@ function DashboardPage({ user }) {
           </div>
         </div>
       )}
-
-      {/* Row 3: High-Severity Cases Table */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <h2>{t('highSeverityCases')}</h2>
         {isAdmin && (
@@ -2069,7 +2056,6 @@ function UsersPage({ currentUser, showToast }) {
   const [page, setPage] = useState(1)
   const [openMenuId, setOpenMenuId] = useState(null)
 
-  // Modals
   const [showCreate, setShowCreate] = useState(false)
   const [createForm, setCreateForm] = useState({ name: '', email: '', password: '', role: 'USER' })
   const [creating, setCreating] = useState(false)
@@ -2178,8 +2164,6 @@ function UsersPage({ currentUser, showToast }) {
           ＋ Create account
         </button>
       </div>
-
-      {/* Search + Role/Status Filters */}
       <div style={{ display: 'flex', gap: 12, marginBottom: 14, flexWrap: 'wrap', alignItems: 'end' }}>
         <input
           type="search"
@@ -2205,8 +2189,6 @@ function UsersPage({ currentUser, showToast }) {
           </select>
         </label>
       </div>
-
-      {/* Users Table */}
       <div className="card" style={{ padding: 0, overflow: 'visible' }}>
         <div className="tw" style={{ overflow: 'visible' }}>
           <table>
@@ -2337,8 +2319,6 @@ function UsersPage({ currentUser, showToast }) {
           </table>
         </div>
       </div>
-
-      {/* Pagination Footer */}
       {filtered.length > 0 && (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
           <div className="sm mu">
@@ -2353,8 +2333,6 @@ function UsersPage({ currentUser, showToast }) {
           </div>
         </div>
       )}
-
-      {/* Create Account Modal */}
       {showCreate && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}>
           <form className="card" style={{ width: '100%', maxWidth: 420 }} onSubmit={handleCreateUser}>
@@ -2390,8 +2368,6 @@ function UsersPage({ currentUser, showToast }) {
           </form>
         </div>
       )}
-
-      {/* Reset Password Modal */}
       {resetUser && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}>
           <form className="card" style={{ width: '100%', maxWidth: 400 }} onSubmit={handleResetPassword}>
@@ -2474,8 +2450,6 @@ function SettingsPage({ showToast }) {
           </button>
         </div>
       </div>
-
-      {/* Low-confidence threshold */}
       <div className="card" style={{ marginBottom: 16 }}>
         <h3>Low-confidence threshold</h3>
         <p className="sm mu" style={{ margin: '4px 0 16px' }}>
@@ -2513,8 +2487,6 @@ function SettingsPage({ showToast }) {
           </span>
         </div>
       </div>
-
-      {/* Middle 2-Column Cards */}
       <div className="g g2" style={{ marginBottom: 16 }}>
         <div className="card">
           <h3>Severity alert level</h3>
@@ -2586,8 +2558,6 @@ function SettingsPage({ showToast }) {
           </label>
         </div>
       </div>
-
-      {/* Allow new registrations */}
       <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
         <div>
           <h3>Allow new registrations</h3>
@@ -2643,6 +2613,7 @@ function NotFoundPage() {
 export default function App() {
   const [user, setUser] = useState(null)
   const [checking, setChecking] = useState(true)
+  const [sessionError, setSessionError] = useState('')
   const [toastMsg, setToastMsg] = useState(null)
 
   const showToast = (text, error = false) => {
@@ -2656,8 +2627,13 @@ export default function App() {
       return
     }
     apiFetch('/auth/me')
-      .then((d) => setUser(d.user))
-      .catch(() => setToken(null))
+      .then((d) => {
+        setUser(d.user)
+      })
+      .catch((err) => {
+        if (err.invalidSession) { setToken(null); return }
+        setSessionError('Connect to load your account. Offline saving works only while the app stays open and signed in. Previously saved reports are still on this device.')
+      })
       .finally(() => setChecking(false))
   }, [])
 
@@ -2667,6 +2643,13 @@ export default function App() {
   }
 
   if (checking) return <div style={{ padding: 32 }}>Loading ScoutIPM...</div>
+  if (!user && sessionError && getToken()) return (
+    <div className="card" style={{ margin: 32 }}>
+      <h2>Connection unavailable</h2>
+      <p role="status">{sessionError}</p>
+      <button className="btn" onClick={() => window.location.reload()}>Try again</button>
+    </div>
+  )
 
   if (!user) {
     return (
@@ -2680,11 +2663,12 @@ export default function App() {
   return (
     <LangProvider>
       <Shell user={user} onLogout={handleLogout} toastMsg={toastMsg} title="ScoutIPM">
+        <OfflineReports key={user.id} user={user} />
         <Routes>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage user={user} />} />
           <Route path="/reports" element={<ReportsPage user={user} />} />
-          <Route path="/report/new" element={<NewReportPage showToast={showToast} />} />
+          <Route path="/report/new" element={<NewReportPage user={user} showToast={showToast} />} />
           <Route path="/report/:id" element={<ReportDetailPage user={user} showToast={showToast} />} />
           <Route path="/fields" element={<FieldsPage user={user} showToast={showToast} />} />
           <Route path="/review" element={<ReportsPage user={user} onlyReview />} />
