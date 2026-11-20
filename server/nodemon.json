@@ -1,0 +1,18 @@
+{
+  "watch": [
+    "src",
+    "services",
+    ".env"
+  ],
+  "ext": "js,mjs,cjs,json,env",
+  "ignore": [
+    "node_modules",
+    "data",
+    "eval"
+  ],
+  "legacyWatch": true,
+  "delay": "300",
+  "env": {
+    "PORT": "3002"
+  }
+}

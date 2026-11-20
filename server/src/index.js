@@ -43,8 +43,17 @@ app.use((_req, res) => {
 
 app.use(errorHandler)
 
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`)
+const server = app.listen(PORT, (err) => {
+  if (!err) console.log(`Server running on http://localhost:${PORT} (PID ${process.pid})`)
+})
+
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`Port ${PORT} is already in use. Stop the old backend terminal with Ctrl+C, then run npm run dev again. Keep the configured port unchanged.`)
+  } else {
+    console.error('Backend could not start:', err.message)
+  }
+  process.exit(1)
 })
 
 export default app
