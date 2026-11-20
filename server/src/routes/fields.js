@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { reportVisibilityWhere, privateResponse } from '../middleware/reportVisibility.js'
 import { z } from 'zod'
 import { prisma } from '../config/prisma.js'
 import { requireAuth, requireAdmin } from '../middleware/auth.js'
@@ -12,13 +13,13 @@ const fieldSchema = z.object({
   location: z.string().trim().max(200).optional().nullable(),
 })
 
-router.get('/', requireAuth, async (_req, res, next) => {
+router.get('/', requireAuth, privateResponse, async (req, res, next) => {
   try {
     const fields = await prisma.field.findMany({
       orderBy: { createdAt: 'desc' },
       include: {
         createdBy: { select: { id: true, name: true } },
-        _count: { select: { reports: true } },
+        _count: { select: { reports: { where: reportVisibilityWhere(req.user) } } },
       },
     })
     res.json({ fields })
@@ -39,7 +40,7 @@ router.post('/', requireAuth, async (req, res, next) => {
       },
       include: {
         createdBy: { select: { id: true, name: true } },
-        _count: { select: { reports: true } },
+        _count: { select: { reports: { where: reportVisibilityWhere(req.user) } } },
       },
     })
     res.status(201).json({ field })
@@ -56,7 +57,7 @@ router.patch('/:id', requireAuth, requireAdmin, async (req, res, next) => {
       data,
       include: {
         createdBy: { select: { id: true, name: true } },
-        _count: { select: { reports: true } },
+        _count: { select: { reports: { where: reportVisibilityWhere(req.user) } } },
       },
     })
     res.json({ field })
