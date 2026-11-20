@@ -28,6 +28,10 @@ router.get('/', requireAuth, async (req, res, next) => {
     const { crop, from, to } = req.query
     const baseWhere = {}
     if (crop && crop !== 'All crops') baseWhere.field = { crop: String(crop) }
+    
+    if (req.user.role !== 'ADMIN') {
+       baseWhere.scout = { role: 'USER' }
+    }
 
     const where = { ...baseWhere }
     let prevWhere = null

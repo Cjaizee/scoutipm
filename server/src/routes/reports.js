@@ -113,7 +113,7 @@ async function executeAndSaveDiagnosis({ reportId, crop, pestCategory, severity,
 // GET /api/reports
 router.get('/', requireAuth, async (req, res, next) => {
   try {
-    const { fieldId, crop, severity, status, from, to, q } = req.query
+    const { fieldId, crop, severity, status, from, to, q, scope } = req.query
     const where = {}
 
     if (fieldId) where.fieldId = String(fieldId)
@@ -137,6 +137,14 @@ router.get('/', requireAuth, async (req, res, next) => {
       ]
     }
 
+    // Exclude admin reports for regular scouts, and filter to own reports if scope === 'mine'
+    if (req.user.role !== 'ADMIN') {
+      where.scout = { role: 'USER' }
+      if (scope === 'mine') {
+        where.scoutId = req.user.id
+      }
+    }
+
     const reports = await prisma.report.findMany({
       where,
       include: reportInclude,
@@ -154,9 +162,15 @@ router.get('/:id', requireAuth, async (req, res, next) => {
   try {
     const report = await prisma.report.findUnique({
       where: { id: req.params.id },
-      include: reportInclude,
+      include: {
+        ...reportInclude,
+        scout: { select: { id: true, name: true, email: true, role: true } },
+      },
     })
     if (!report) throw new AppError(404, 'NOT_FOUND', 'Report not found.')
+    if (req.user.role !== 'ADMIN' && report.scout?.role === 'ADMIN') {
+      throw new AppError(403, 'FORBIDDEN', 'You do not have access to this report.')
+    }
     res.json({ report })
   } catch (err) {
     next(err)

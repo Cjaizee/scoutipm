@@ -353,13 +353,17 @@ function formatIpmSteps(text) {
   return [{ title: 'Recommended IPM Action', desc: text }]
 }
 
-function ReportsPage({ onlyReview = false }) {
+function ReportsPage({ user, onlyReview = false }) {
   const { t } = useLang()
+  const isAdmin = user?.role === 'ADMIN'
   const [reports, setReports] = useState([])
   const [fields, setFields] = useState([])
   const [filtersOpen, setFiltersOpen] = useState(true)
 
-  // Filter inputs
+  // Scout scope ('shared' = fellow scouts excluding admins, 'mine' = own reports)
+  const [scope, setScope] = useState('shared')
+
+  // Admin & shared filter inputs
   const [fieldId, setFieldId] = useState('')
   const [crop, setCrop] = useState('All crops')
   const [severity, setSeverity] = useState('')
@@ -374,17 +378,20 @@ function ReportsPage({ onlyReview = false }) {
   const PAGE_SIZE = 7
 
   useEffect(() => {
-    apiFetch('/fields').then((d) => setFields(d.fields || []))
-  }, [])
+    if (isAdmin) {
+      apiFetch('/fields').then((d) => setFields(d.fields || []))
+    }
+  }, [isAdmin])
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
       const params = new URLSearchParams()
-      if (fieldId) params.set('fieldId', fieldId)
-      if (crop !== 'All crops') params.set('crop', crop)
-      if (severity) params.set('severity', severity)
-      if (status) params.set('status', status)
+      if (!isAdmin && scope === 'mine') params.set('scope', 'mine')
+      if (isAdmin && fieldId) params.set('fieldId', fieldId)
+      if (isAdmin && crop !== 'All crops') params.set('crop', crop)
+      if (isAdmin && severity) params.set('severity', severity)
+      if (isAdmin && status) params.set('status', status)
       if (from) params.set('from', from)
       if (to) params.set('to', to)
       if (q.trim()) params.set('q', q.trim())
@@ -404,13 +411,14 @@ function ReportsPage({ onlyReview = false }) {
     } finally {
       setLoading(false)
     }
-  }, [fieldId, crop, severity, status, from, to, q, onlyReview])
+  }, [isAdmin, scope, fieldId, crop, severity, status, from, to, q, onlyReview])
 
   useEffect(() => {
     load()
   }, [load])
 
   function handleReset() {
+    setScope('shared')
     setFieldId('')
     setCrop('All crops')
     setSeverity('')
@@ -437,100 +445,160 @@ function ReportsPage({ onlyReview = false }) {
         </div>
       </div>
 
-      {/* Collapsible Filter Card */}
-      <div className="card" style={{ marginBottom: 14, padding: '14px 18px' }}>
-        <button
-          type="button"
-          onClick={() => setFiltersOpen(!filtersOpen)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            border: 0,
-            background: 'none',
-            padding: 0,
-            font: 'inherit',
-            fontWeight: 600,
-            color: 'var(--tx)',
-            cursor: 'pointer',
-          }}
-        >
-          <span>Filter Reports</span>
-          <span className="mu" style={{ fontSize: 12 }}>{filtersOpen ? '▲' : '▼'}</span>
-        </button>
-
-        {filtersOpen && (
-          <div
+      {isAdmin ? (
+        /* Full Admin Filter Card */
+        <div className="card" style={{ marginBottom: 14, padding: '14px 18px' }}>
+          <button
+            type="button"
+            onClick={() => setFiltersOpen(!filtersOpen)}
             style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))',
-              gap: 10,
-              marginTop: 12,
-              alignItems: 'end',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              border: 0,
+              background: 'none',
+              padding: 0,
+              font: 'inherit',
+              fontWeight: 600,
+              color: 'var(--tx)',
+              cursor: 'pointer',
             }}
           >
-            <label>
-              <span className="mu" style={{ fontSize: 11 }}>Field</span>
-              <select value={fieldId} onChange={(e) => setFieldId(e.target.value)}>
-                <option value="">All fields</option>
-                {fields.map((f) => (
-                  <option key={f.id} value={f.id}>{f.name}</option>
-                ))}
-              </select>
-            </label>
+            <span>Filter Reports</span>
+            <span className="mu" style={{ fontSize: 12 }}>{filtersOpen ? '▲' : '▼'}</span>
+          </button>
 
-            <label>
-              <span className="mu" style={{ fontSize: 11 }}>{t('crop')}</span>
-              <select value={crop} onChange={(e) => setCrop(e.target.value)}>
-                <option value="All crops">{t('allCrops')}</option>
-                {CROPS.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </label>
+          {filtersOpen && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))',
+                gap: 10,
+                marginTop: 12,
+                alignItems: 'end',
+              }}
+            >
+              <label>
+                <span className="mu" style={{ fontSize: 11 }}>Field</span>
+                <select value={fieldId} onChange={(e) => setFieldId(e.target.value)}>
+                  <option value="">All fields</option>
+                  {fields.map((f) => (
+                    <option key={f.id} value={f.id}>{f.name}</option>
+                  ))}
+                </select>
+              </label>
 
-            <label>
-              <span className="mu" style={{ fontSize: 11 }}>Severity</span>
-              <select value={severity} onChange={(e) => setSeverity(e.target.value)}>
-                <option value="">Any</option>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <option key={n} value={n}>{n} · {SV[n]}</option>
-                ))}
-              </select>
-            </label>
+              <label>
+                <span className="mu" style={{ fontSize: 11 }}>{t('crop')}</span>
+                <select value={crop} onChange={(e) => setCrop(e.target.value)}>
+                  <option value="All crops">{t('allCrops')}</option>
+                  {CROPS.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
 
-            <label>
-              <span className="mu" style={{ fontSize: 11 }}>Status</span>
-              <select value={status} onChange={(e) => setStatus(e.target.value)}>
-                <option value="">All status</option>
-                <option value="COMPLETED">Done</option>
-                <option value="PENDING">Analyzing</option>
-                <option value="FAILED">Failed</option>
-                <option value="REJECTED">Not relevant</option>
-              </select>
-            </label>
+              <label>
+                <span className="mu" style={{ fontSize: 11 }}>Severity</span>
+                <select value={severity} onChange={(e) => setSeverity(e.target.value)}>
+                  <option value="">Any</option>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <option key={n} value={n}>{n} · {SV[n]}</option>
+                  ))}
+                </select>
+              </label>
 
-            <label>
-              <span className="mu" style={{ fontSize: 11 }}>{t('startDate')}</span>
-              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-            </label>
+              <label>
+                <span className="mu" style={{ fontSize: 11 }}>Status</span>
+                <select value={status} onChange={(e) => setStatus(e.target.value)}>
+                  <option value="">All status</option>
+                  <option value="COMPLETED">Done</option>
+                  <option value="PENDING">Analyzing</option>
+                  <option value="FAILED">Failed</option>
+                  <option value="REJECTED">Not relevant</option>
+                </select>
+              </label>
 
-            <label>
-              <span className="mu" style={{ fontSize: 11 }}>{t('endDate')}</span>
-              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-            </label>
+              <label>
+                <span className="mu" style={{ fontSize: 11 }}>{t('startDate')}</span>
+                <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+              </label>
 
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="btn s" onClick={handleReset} style={{ flex: 1 }}>
-                Reset
-              </button>
-              <button type="button" className="btn" onClick={load} style={{ flex: 1 }}>
-                Apply
-              </button>
+              <label>
+                <span className="mu" style={{ fontSize: 11 }}>{t('endDate')}</span>
+                <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+              </label>
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="btn s" onClick={handleReset} style={{ flex: 1 }}>
+                  Reset
+                </button>
+                <button type="button" className="btn" onClick={load} style={{ flex: 1 }}>
+                  Apply
+                </button>
+              </div>
             </div>
+          )}
+        </div>
+      ) : (
+        /* Streamlined Scout Filter Bar: Scope Toggle + Optional Date */
+        <div
+          className="card"
+          style={{
+            marginBottom: 14,
+            padding: '12px 16px',
+            display: 'flex',
+            gap: 12,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              className={scope === 'shared' ? 'btn' : 'btn s'}
+              onClick={() => setScope('shared')}
+            >
+              Shared reports
+            </button>
+            <button
+              type="button"
+              className={scope === 'mine' ? 'btn' : 'btn s'}
+              onClick={() => setScope('mine')}
+            >
+              My reports
+            </button>
           </div>
-        )}
-      </div>
+
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, margin: 0 }}>
+              <span className="mu" style={{ fontSize: 12 }}>Date (optional)</span>
+              <input
+                type="date"
+                value={from}
+                onChange={(e) => {
+                  setFrom(e.target.value)
+                  setTo(e.target.value)
+                }}
+                style={{ width: 155, margin: 0 }}
+              />
+            </label>
+            {from && (
+              <button
+                type="button"
+                className="btn s"
+                onClick={() => {
+                  setFrom('')
+                  setTo('')
+                }}
+              >
+                Clear date
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Search & New Report Row */}
       <div style={{ display: 'flex', gap: 12, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -2473,6 +2541,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
           <Route path="/users" element={<UsersPage currentUser={user} showToast={showToast} />} />
           <Route path="/settings" element={<SettingsPage showToast={showToast} />} />
+          <Route path="/reports" element={<ReportsPage user={user} />} />
         </Routes>
       </Shell>
     </LangProvider>
