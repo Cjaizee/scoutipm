@@ -69,3 +69,53 @@ corn17.jpg,Corn,Northern Leaf Blight,northern corn leaf blight|northern leaf bli
 corn18.jpg,Corn,Northern Leaf Blight,northern corn leaf blight|northern leaf blight|exserohilum turcicum,lab; src=color; class=Corn____Northern_Leaf_Blight
 corn19.jpg,Corn,Northern Leaf Blight,northern corn leaf blight|northern leaf blight|exserohilum turcicum,lab; src=color; class=Corn____Northern_Leaf_Blight
 corn20.jpg,Corn,Northern Leaf Blight,northern corn leaf blight|northern leaf blight|exserohilum turcicum,lab; src=color; class=Corn____Northern_Leaf_Blight
+tomato01.jpg,Tomato,Bacterial spot,bacterial spot|xanthomonas,lab; src=color; class=Tomato___Bacterial_spot; orig=c977dd39-0fe7-4370-a7db-58c62b386f22___GCREC_Bact.Sp 6089.JPG
+tomato02.jpg,Tomato,Bacterial spot,bacterial spot|xanthomonas,lab; src=color; class=Tomato___Bacterial_spot; orig=350e646b-1a06-440c-92c1-58dd4f287743___GCREC_Bact.Sp 5877.JPG
+tomato03.jpg,Tomato,Bacterial spot,bacterial spot|xanthomonas,lab; src=color; class=Tomato___Bacterial_spot; orig=4e491f68-728c-4c46-ba0d-df701d008e1d___GCREC_Bact.Sp 3200.JPG
+tomato04.jpg,Tomato,Bacterial spot,bacterial spot|xanthomonas,lab; src=color; class=Tomato___Bacterial_spot; orig=53cc4f3b-8abd-499a-ad1b-898beb5936a3___GCREC_Bact.Sp 5874.JPG
+tomato05.jpg,Tomato,Bacterial spot,bacterial spot|xanthomonas,lab; src=color; class=Tomato___Bacterial_spot; orig=39585b95-2167-4dac-9993-f75aac8d38bc___GCREC_Bact.Sp 3538.JPG
+tomato06.jpg,Tomato,Early blight,early blight|alternaria solani,lab; src=color; class=Tomato___Early_blight; orig=6e673a0a-ad79-489d-bd0a-d96479fd81b5___RS_Erly.B 7441.JPG
+tomato07.jpg,Tomato,Early blight,early blight|alternaria solani,lab; src=color; class=Tomato___Early_blight; orig=caf4e799-6574-4eb6-81df-edd5d256fd45___RS_Erly.B 7536.JPG
+tomato08.jpg,Tomato,Early blight,early blight|alternaria solani,lab; src=color; class=Tomato___Early_blight; orig=c9fa82b3-776c-4a44-8309-a6faf88898e3___RS_Erly.B 7498.JPG
+tomato09.jpg,Tomato,Early blight,early blight|alternaria solani,lab; src=color; class=Tomato___Early_blight; orig=b0bc0b85-fce9-43cc-87d1-481d4a107b5c___RS_Erly.B 9451.JPG
+tomato10.jpg,Tomato,Early blight,early blight|alternaria solani,lab; src=color; class=Tomato___Early_blight; orig=7c1dc810-54ee-4442-86d5-6994d4736d92___RS_Erly.B 6430.JPG
+tomato11.jpg,Tomato,Healthy,healthy|no pest|no disease|no visible|no signs,lab; src=color; class=Tomato___healthy; orig=79e38a3e-8170-44e3-a7ce-e00bbbcf24dc___GH_HL Leaf 460.JPG
+tomato12.jpg,Tomato,Healthy,healthy|no pest|no disease|no visible|no signs,lab; src=color; class=Tomato___healthy; orig=41b01db4-dcc7-4f71-8d24-11a581577f71___RS_HL 9715.JPG
+tomato13.jpg,Tomato,Healthy,healthy|no pest|no disease|no visible|no signs,lab; src=color; class=Tomato___healthy; orig=8cc11f24-0b79-4eda-8a09-9c776e0a9c1e___RS_HL 9728.JPG
+tomato14.jpg,Tomato,Healthy,healthy|no pest|no disease|no visible|no signs,lab; src=color; class=Tomato___healthy; orig=b65ccffe-a2fc-44d1-b56f-c8e97db5232e___RS_HL 0120.JPG
+tomato15.jpg,Tomato,Healthy,healthy|no pest|no disease|no visible|no signs,lab; src=color; class=Tomato___healthy; orig=267fd403-bea5-4a99-ae97-ea1c272623a1___GH_HL Leaf 440.1.JPG
+tomato16.jpg,Tomato,Late blight,late blight|phytophthora infestans,lab; src=color; class=Tomato___Late_blight; orig=d2b2f190-12e4-467b-b64b-50b50d452a95___RS_Late.B 4913.JPG
+tomato17.jpg,Tomato,Late blight,late blight|phytophthora infestans,lab; src=color; class=Tomato___Late_blight; orig=d63c86b6-4cd6-4982-b12c-c770ce2a2ef3___RS_Late.B 6574.JPG
+tomato18.jpg,Tomato,Late blight,late blight|phytophthora infestans,lab; src=color; class=Tomato___Late_blight; orig=52c38d27-ff5d-4eb0-83a4-4dea0a7bc51b___GHLB2 Leaf 73.JPG
+tomato19.jpg,Tomato,Late blight,late blight|phytophthora infestans,lab; src=color; class=Tomato___Late_blight; orig=6153ccd5-1c83-493f-a6a6-bf0ec0964aaf___GHLB2 Leaf 9105.JPG
+tomato20.jpg,Tomato,Late blight,late blight|phytophthora infestans,lab; src=color; class=Tomato___Late_blight; orig=ed6a8fb9-9fa8-4d3d-a727-676ec58d147a___RS_Late.B 7036.JPG
+tomato21.jpg,Tomato,Leaf Mold,leaf mold|leaf mould|passalora|fulvia,lab; src=color; class=Tomato___Leaf_Mold; orig=d851f069-a167-4136-b21f-73a85f6f2126___Crnl_L.Mold 8957.JPG
+tomato22.jpg,Tomato,Leaf Mold,leaf mold|leaf mould|passalora|fulvia,lab; src=color; class=Tomato___Leaf_Mold; orig=6ad9e92c-8dff-450a-b289-5408ee37c014___Crnl_L.Mold 6953.JPG
+tomato23.jpg,Tomato,Leaf Mold,leaf mold|leaf mould|passalora|fulvia,lab; src=color; class=Tomato___Leaf_Mold; orig=b2af1e31-5779-4c69-bca8-c2d2c3c7bc34___Crnl_L.Mold 6808.JPG
+tomato24.jpg,Tomato,Leaf Mold,leaf mold|leaf mould|passalora|fulvia,lab; src=color; class=Tomato___Leaf_Mold; orig=c9cede12-c244-4133-ab64-c801497a8da5___Crnl_L.Mold 8823.JPG
+tomato25.jpg,Tomato,Leaf Mold,leaf mold|leaf mould|passalora|fulvia,lab; src=color; class=Tomato___Leaf_Mold; orig=05bbff69-adad-4e16-8fad-c265be82e25a___Crnl_L.Mold 6929.JPG
+tomato26.jpg,Tomato,Septoria leaf spot,septoria,lab; src=color; class=Tomato___Septoria_leaf_spot; orig=fdd1fcf3-2b4f-44ce-b2f1-7aa4fdba6a63___JR_Sept.L.S 2640.JPG
+tomato27.jpg,Tomato,Septoria leaf spot,septoria,lab; src=color; class=Tomato___Septoria_leaf_spot; orig=cba8fd06-5896-4944-a6d5-77300f74f11d___Keller.St_CG 1948.JPG
+tomato28.jpg,Tomato,Septoria leaf spot,septoria,lab; src=color; class=Tomato___Septoria_leaf_spot; orig=dc77d3d9-5810-4859-892b-34456a6e9d15___JR_Sept.L.S 8565.JPG
+tomato29.jpg,Tomato,Septoria leaf spot,septoria,lab; src=color; class=Tomato___Septoria_leaf_spot; orig=4868a14d-e319-4db0-bdd5-241e50a05bf8___Matt.S_CG 6451.JPG
+tomato30.jpg,Tomato,Septoria leaf spot,septoria,lab; src=color; class=Tomato___Septoria_leaf_spot; orig=b0db8ed2-d2eb-421a-8159-234f88e0aaa9___Matt.S_CG 7860.JPG
+tomato31.jpg,Tomato,Spider mites Two-spotted spider mite,spider mite|tetranychus,lab; src=color; class=Tomato___Spider_mites Two-spotted_spider_mite; orig=cf3bd731-bbcd-494e-86a2-793f1e944bb5___Com.G_SpM_FL 9462.JPG
+tomato32.jpg,Tomato,Spider mites Two-spotted spider mite,spider mite|tetranychus,lab; src=color; class=Tomato___Spider_mites Two-spotted_spider_mite; orig=22b23f84-bbc6-4089-8b83-02d62411f525___Com.G_SpM_FL 8600.JPG
+tomato33.jpg,Tomato,Spider mites Two-spotted spider mite,spider mite|tetranychus,lab; src=color; class=Tomato___Spider_mites Two-spotted_spider_mite; orig=c4818d08-af45-4d23-a12e-2b84b09b5dbb___Com.G_SpM_FL 1337.JPG
+tomato34.jpg,Tomato,Spider mites Two-spotted spider mite,spider mite|tetranychus,lab; src=color; class=Tomato___Spider_mites Two-spotted_spider_mite; orig=c323c312-d6af-4c93-844b-b2ce389a2420___Com.G_SpM_FL 9477.JPG
+tomato35.jpg,Tomato,Spider mites Two-spotted spider mite,spider mite|tetranychus,lab; src=color; class=Tomato___Spider_mites Two-spotted_spider_mite; orig=e1b32a63-c580-47e4-a2e9-d08d32923d9d___Com.G_SpM_FL 8420.JPG
+tomato36.jpg,Tomato,Target Spot,target spot|corynespora,lab; src=color; class=Tomato___Target_Spot; orig=387d80fd-1770-43a6-9937-6a55fd99d461___Com.G_TgS_FL 9990.JPG
+tomato37.jpg,Tomato,Target Spot,target spot|corynespora,lab; src=color; class=Tomato___Target_Spot; orig=96764a8f-0b36-4a69-9ed1-fd9e226b844c___Com.G_TgS_FL 0050.JPG
+tomato38.jpg,Tomato,Target Spot,target spot|corynespora,lab; src=color; class=Tomato___Target_Spot; orig=9a0f94b8-4255-4d33-8f87-879b960f3471___Com.G_TgS_FL 0031.JPG
+tomato39.jpg,Tomato,Target Spot,target spot|corynespora,lab; src=color; class=Tomato___Target_Spot; orig=e20383b7-7f4c-4fb4-bcab-9db5df104d8b___Com.G_TgS_FL 9911.JPG
+tomato40.jpg,Tomato,Target Spot,target spot|corynespora,lab; src=color; class=Tomato___Target_Spot; orig=0df45326-8aa9-49bf-a2fd-e7f454c2dfbf___Com.G_TgS_FL 9718.JPG
+tomato41.jpg,Tomato,Tomato mosaic virus,mosaic|tomv|tobamovirus,lab; src=color; class=Tomato___Tomato_mosaic_virus; orig=7c9939ff-c133-460f-a883-26ecb38aa594___PSU_CG 2340.JPG
+tomato42.jpg,Tomato,Tomato mosaic virus,mosaic|tomv|tobamovirus,lab; src=color; class=Tomato___Tomato_mosaic_virus; orig=b8c1b55d-a4b9-4f84-9f0c-bd7d08a48f78___PSU_CG 2262.JPG
+tomato43.jpg,Tomato,Tomato mosaic virus,mosaic|tomv|tobamovirus,lab; src=color; class=Tomato___Tomato_mosaic_virus; orig=a3f05d12-0e65-4f04-8f7d-5299124eb392___PSU_CG 2204.JPG
+tomato44.jpg,Tomato,Tomato mosaic virus,mosaic|tomv|tobamovirus,lab; src=color; class=Tomato___Tomato_mosaic_virus; orig=7e30ae4f-05e2-4806-ad63-c86fb601d445___PSU_CG 2412.JPG
+tomato45.jpg,Tomato,Tomato mosaic virus,mosaic|tomv|tobamovirus,lab; src=color; class=Tomato___Tomato_mosaic_virus; orig=388f46e3-32d3-45f3-84fd-12cb06feed12___PSU_CG 2119.JPG
+tomato46.jpg,Tomato,Tomato Yellow Leaf Curl Virus,yellow leaf curl|tylcv|begomovirus,lab; src=color; class=Tomato___Tomato_Yellow_Leaf_Curl_Virus; orig=ab49fd7d-9b48-436a-8a5a-37454bb14811___YLCV_GCREC 2567.JPG
+tomato47.jpg,Tomato,Tomato Yellow Leaf Curl Virus,yellow leaf curl|tylcv|begomovirus,lab; src=color; class=Tomato___Tomato_Yellow_Leaf_Curl_Virus; orig=6c74c99f-0377-4870-ac98-c1ad619d8a7a___YLCV_GCREC 2623.JPG
+tomato48.jpg,Tomato,Tomato Yellow Leaf Curl Virus,yellow leaf curl|tylcv|begomovirus,lab; src=color; class=Tomato___Tomato_Yellow_Leaf_Curl_Virus; orig=9637c3bf-d026-4ab3-a401-c7d79d82cbdf___UF.GRC_YLCV_Lab 09334.JPG
+tomato49.jpg,Tomato,Tomato Yellow Leaf Curl Virus,yellow leaf curl|tylcv|begomovirus,lab; src=color; class=Tomato___Tomato_Yellow_Leaf_Curl_Virus; orig=35b953f7-9a61-4295-8191-c43837dbe99e___YLCV_NREC 0063.JPG
+tomato50.jpg,Tomato,Tomato Yellow Leaf Curl Virus,yellow leaf curl|tylcv|begomovirus,lab; src=color; class=Tomato___Tomato_Yellow_Leaf_Curl_Virus; orig=592a2e52-21b6-4245-ad65-15f263a24063___YLCV_NREC 2539.JPG

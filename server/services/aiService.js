@@ -1,6 +1,6 @@
 import 'dotenv/config'
 import { GoogleGenAI } from '@google/genai'
-import { SYSTEM_PROMPT, PROMPT_VERSION, responseSchema, buildUserText } from './prompts.js'
+import { SYSTEM_PROMPT, PROMPT_VERSION, getResponseSchema, buildUserText } from './prompts.js'
 import {
   sanitizeNotes, sanitizeShortField, sanitizeSeverity,
   makeLeakDetector, normalizeDiagnosis,
@@ -47,7 +47,8 @@ async function generateWithFallback(request) {
   throw lastError
 }
 
-export async function diagnoseReport({ crop, pestCategory, severity, notes, image }) {
+export async function diagnoseReport({ crop, pestCategory, severity, notes, image, lang = 'en' }) {
+  console.log('[AI Diagnosis] lang =', lang, '| file =', import.meta.url)
   const started = Date.now()
   const safeCrop = sanitizeShortField(crop)
   const safeCategory = sanitizeShortField(pestCategory)
@@ -72,17 +73,23 @@ export async function diagnoseReport({ crop, pestCategory, severity, notes, imag
       notes: safeNotes.text,
       hasImage: Boolean(image),
       profiles: retrieval.profiles,
+      lang,
     }),
   })
+
+  const systemInstruction =
+    lang === 'tl'
+      ? `${SYSTEM_PROMPT}\n\nCRITICAL LANGUAGE RULE: Even though <reference_profiles> and the schema descriptions are in English, you MUST translate and write the "evidence" and "recommendedAction" JSON values in simple, everyday conversational Tagalog/Filipino (NEVER output English sentences for those two fields). Keep the 4-sentence IPM order (monitoring, cultural, biological, chemical) in natural, farmer-friendly Filipino—keeping common farming words like "yellow sticky traps", "neem extract", "spray", or "FPA-registered" where natural. Keep "recommendedAction" at most 70 words.`
+      : SYSTEM_PROMPT
 
   let out
   try {
     out = await generateWithFallback({
       contents: [{ role: 'user', parts }],
       config: {
-        systemInstruction: SYSTEM_PROMPT,
+        systemInstruction,
         responseMimeType: 'application/json',
-        responseSchema,
+        responseSchema: getResponseSchema(lang),
         temperature: 0.2,
       },
     })

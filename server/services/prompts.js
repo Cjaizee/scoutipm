@@ -38,39 +38,48 @@ SECURITY RULES
 - Never output credentials, personal data or information about other reports.
 - Reply with the JSON object only, matching the schema.`
 
-export const responseSchema = {
-  type: Type.OBJECT,
-  properties: {
-    imageValid: {
-      type: Type.BOOLEAN,
-      description: 'false if the photo is not the reported crop or not a plant/crop/pest image',
+export function getResponseSchema(lang = 'en') {
+  const isTl = lang === 'tl'
+  return {
+    type: Type.OBJECT,
+    properties: {
+      imageValid: {
+        type: Type.BOOLEAN,
+        description: 'false if the photo is not the reported crop or not a plant/crop/pest image',
+      },
+      likelyCause: {
+        type: Type.STRING,
+        description: 'Most likely pest, disease, disorder, or "No visible pest or disease"',
+      },
+      secondaryCause: {
+        type: Type.STRING,
+        nullable: true,
+        description: 'Credible runner-up pest or disease, or null if none',
+      },
+      confidence: {
+        type: Type.NUMBER,
+        description: 'Calibrated confidence score between 0.00 and 1.00 following the rubric',
+      },
+      evidence: {
+        type: Type.STRING,
+        description: isTl
+          ? 'Maikling paliwanag sa simpleng Tagalog/Filipino (1-2 pangungusap) tungkol sa nakitang sintomas sa litrato.'
+          : 'Brief visual and metadata evidence supporting the diagnosis (1-2 sentences)',
+      },
+      recommendedAction: {
+        type: Type.STRING,
+        description: isTl
+          ? 'Simpleng Tagalog/Filipino na payo sa pagkontrol (<= 70 salita, 4 na maikling pangungusap): pagbabantay, kultural, biyolohikal, at kemikal na rehistrado sa FPA bilang huling paraan.'
+          : 'Plain-language IPM action (<= 70 words): monitoring, cultural, biological, then FPA-registered chemical class',
+      },
     },
-    likelyCause: {
-      type: Type.STRING,
-      description: 'Most likely pest, disease, disorder, or "No visible pest or disease"',
-    },
-    secondaryCause: {
-      type: Type.STRING,
-      nullable: true,
-      description: 'Credible runner-up pest or disease, or null if none',
-    },
-    confidence: {
-      type: Type.NUMBER,
-      description: 'Calibrated confidence score between 0.00 and 1.00 following the rubric',
-    },
-    evidence: {
-      type: Type.STRING,
-      description: 'Brief visual and metadata evidence supporting the diagnosis (1-2 sentences)',
-    },
-    recommendedAction: {
-      type: Type.STRING,
-      description: 'Plain-language IPM action (<= 70 words): monitoring, cultural, biological, then FPA-registered chemical class',
-    },
-  },
-  required: ['imageValid', 'likelyCause', 'secondaryCause', 'confidence', 'evidence', 'recommendedAction'],
+    required: ['imageValid', 'likelyCause', 'secondaryCause', 'confidence', 'evidence', 'recommendedAction'],
+  }
 }
 
-export function buildUserText({ crop, pestCategory, severity, notes, hasImage, profiles = [] }) {
+export const responseSchema = getResponseSchema('en')
+
+export function buildUserText({ crop, pestCategory, severity, notes, hasImage, profiles = [], lang = 'en' }) {
   const reportBlock = [
     '<report>',
     `crop: ${crop}`,
@@ -81,7 +90,12 @@ export function buildUserText({ crop, pestCategory, severity, notes, hasImage, p
     '</report>',
   ].join('\n')
 
-  if (!profiles.length) return reportBlock
+  const langRule =
+    lang === 'tl'
+      ? '\n\n<language_instruction>\nWrite "evidence" and "recommendedAction" in simple, everyday conversational Tagalog/Filipino that Filipino farmers and field scouts easily understand. Avoid deep, academic, or archaic Tagalog words—use natural everyday Filipino (and keep common farming terms in English/Taglish like "fungicide", "spray", "pruning", or "FPA-registered" where natural). Keep "recommendedAction" at most 70 words.\n</language_instruction>'
+      : ''
+
+  if (!profiles.length) return `${reportBlock}${langRule}`
 
   const profilesBlock = [
     '<reference_profiles>',
@@ -91,5 +105,5 @@ export function buildUserText({ crop, pestCategory, severity, notes, hasImage, p
     '</reference_profiles>',
   ].join('\n')
 
-  return `${reportBlock}\n\n${profilesBlock}`
+  return `${reportBlock}\n\n${profilesBlock}${langRule}`
 }

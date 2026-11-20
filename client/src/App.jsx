@@ -360,9 +360,13 @@ function LoginPage({ onAuth, showToast }) {
   )
 }
 
-function formatIpmSteps(text) {
+function formatIpmSteps(text, lang = 'en') {
   if (!text) return []
-  const stepLabels = ['Monitor', 'Cultural', 'Biological', 'Chemical (last resort)']
+  const stepLabels =
+    lang === 'tl'
+      ? ['Pagbabantay (Monitor)', 'Kultural (Cultural)', 'Biyolohikal (Biological)', 'Kemikal (Huling paraan)']
+      : ['Monitor', 'Cultural', 'Biological', 'Chemical (last resort)']
+
   // Split into numbered steps if the model returned numbered points or sentences
   const numbered = text
     .split(/(?:^|\n)\s*\d+[.)]\s+/)
@@ -375,7 +379,7 @@ function formatIpmSteps(text) {
       if (colonIdx > 0 && colonIdx < 28) {
         return { title: body.slice(0, colonIdx).trim(), desc: body.slice(colonIdx + 1).trim() }
       }
-      return { title: stepLabels[idx] || `Step ${idx + 1}`, desc: body }
+      return { title: stepLabels[idx] || (lang === 'tl' ? `Hakbang ${idx + 1}` : `Step ${idx + 1}`), desc: body }
     })
   }
 
@@ -386,12 +390,12 @@ function formatIpmSteps(text) {
 
   if (sentences.length >= 2) {
     return sentences.slice(0, 4).map((s, idx) => ({
-      title: stepLabels[idx] || `Action ${idx + 1}`,
+      title: stepLabels[idx] || (lang === 'tl' ? `Aksyon ${idx + 1}` : `Action ${idx + 1}`),
       desc: s,
     }))
   }
 
-  return [{ title: 'Recommended IPM Action', desc: text }]
+  return [{ title: lang === 'tl' ? 'Inirerekomendang Aksyon (IPM)' : 'Recommended IPM Action', desc: text }]
 }
 
 function ReportsPage({ user, onlyReview = false }) {
@@ -775,7 +779,8 @@ function ReportsPage({ user, onlyReview = false }) {
 }
 
 function NewReportPage({ showToast }) {
-  const { t } = useLang()
+  const { t, lang } = useLang()
+  const [diagLang, setDiagLang] = useState(lang || 'en')
   const [fields, setFields] = useState([])
   const [fieldId, setFieldId] = useState('')
   const [pestCategory, setPestCategory] = useState('Insect')
@@ -787,12 +792,22 @@ function NewReportPage({ showToast }) {
   const [submitting, setSubmitting] = useState(false)
   const navigate = useNavigate()
   const selectedField = fields.find((f) => f.id === fieldId)
+  
 
-  useEffect(() => {
+ useEffect(() => {
     apiFetch('/fields').then((d) => {
       setFields(d.fields || [])
       if (d.fields?.[0]) setFieldId(d.fields[0].id)
     })
+    apiFetch('/auth/config')
+      .then((cfg) => {
+        if (cfg?.aiDiagnosisLang === 'en' || cfg?.aiDiagnosisLang === 'tl') {
+          setDiagLang(cfg.aiDiagnosisLang)
+        } else if (cfg?.aiDiagnosisLang === 'same') {
+          setDiagLang(lang || cfg.defaultInterfaceLang || 'en')
+        }
+      })
+      .catch(() => {})
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) =>
@@ -803,7 +818,7 @@ function NewReportPage({ showToast }) {
         () => {}
       )
     }
-  }, [])
+  }, [lang])
 
   async function processFile(file) {
     if (!file) return
@@ -830,6 +845,7 @@ function NewReportPage({ showToast }) {
       formData.append('fieldId', fieldId)
       formData.append('pestCategory', pestCategory)
       formData.append('severity', String(severity))
+      formData.append('lang', diagLang)
       if (notes.trim()) formData.append('notes', notes.trim())
       if (coords.latitude) formData.append('latitude', coords.latitude)
       if (coords.longitude) formData.append('longitude', coords.longitude)
@@ -907,13 +923,14 @@ function NewReportPage({ showToast }) {
           </div>
         </div>
 
-        {/* Right Card: Report Details */}
+       {/* Right Card: Report Details */}
         <div className="card">
           <h3 style={{ marginBottom: 14 }}>2. Report details</h3>
+
           <label>
             Field *
             <select value={fieldId} onChange={(e) => setFieldId(e.target.value)} required>
-              {fields.length === 0 && <option value="">No fields yet — add one first</option>}
+              <option value="">Select a field...</option>
               {fields.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name} · {f.crop} {f.location ? `· ${f.location}` : ''}
@@ -926,6 +943,14 @@ function NewReportPage({ showToast }) {
               ＋ Add or manage fields
             </Link>
           </div>
+
+          <label style={{ marginTop: 14 }}>
+            AI Recommendation Language
+            <select value={diagLang} onChange={(e) => setDiagLang(e.target.value)}>
+              <option value="en">English</option>
+              <option value="tl">Tagalog / Filipino (Simple &amp; conversational)</option>
+            </select>
+          </label>
 
           <div style={{ marginTop: 16 }}>
             <label>Pest category *</label>
@@ -1021,6 +1046,7 @@ function NewReportPage({ showToast }) {
 
 function ReportDetailPage({ user, showToast }) {
   const { id } = useParams()
+  const { lang } = useLang()
   const [report, setReport] = useState(null)
   const [retrying, setRetrying] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -1061,7 +1087,10 @@ function ReportDetailPage({ user, showToast }) {
   async function handleRetry() {
     setRetrying(true)
     try {
-      const data = await apiFetch(`/reports/${id}/retry`, { method: 'POST' })
+      const data = await apiFetch(`/reports/${id}/retry?lang=${lang}`, {
+        method: 'POST',
+        body: JSON.stringify({ lang }),
+      })
       setReport(data.report)
       showToast('Re-analysis complete')
     } catch (err) {
@@ -1084,7 +1113,7 @@ function ReportDetailPage({ user, showToast }) {
   const confPct = diag?.confidence != null ? Math.round(diag.confidence * 100) : 0
   const rawOut = diag?.rawResponse?.modelOutput || {}
   const canModify = user.role === 'ADMIN' || report.scoutId === user.id
-  const ipmSteps = formatIpmSteps(diag?.recommendedAction)
+  const ipmSteps = formatIpmSteps(diag?.recommendedAction, lang)
   const shortCode = `R-${report.id.slice(0, 4).toUpperCase()}`
 
   return (
@@ -1203,7 +1232,14 @@ function ReportDetailPage({ user, showToast }) {
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
             <h2>AI Diagnosis</h2>
-            <StatusBadge diagnosis={diag} />
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              {canModify && diag?.status === 'COMPLETED' && (
+                <button type="button" className="btn s" onClick={handleRetry} disabled={retrying}>
+                  {retrying ? 'Analyzing...' : 'Re-analyze'}
+                </button>
+              )}
+              <StatusBadge diagnosis={diag} />
+            </div>
           </div>
 
           {diag?.status === 'REJECTED' && (
@@ -2381,6 +2417,7 @@ function UsersPage({ currentUser, showToast }) {
 }
 
 function SettingsPage({ showToast }) {
+  const { setLang } = useLang()
   const [saved, setSaved] = useState(null)
   const [form, setForm] = useState({
     lowConfidenceThreshold: 60,
@@ -2400,25 +2437,6 @@ function SettingsPage({ showToast }) {
     })
   }, [])
 
-  useEffect(() => {
-  if (!openMenuId) return
-  const close = () => setOpenMenuId(null)
-  window.addEventListener('click', close)
-  return () => window.removeEventListener('click', close)
-}, [openMenuId])
-
-useEffect(() => {
-  if (!createOpen && !resetTarget) return
-  const onKey = (e) => {
-    if (e.key === 'Escape') {
-      setCreateOpen(false)
-      setResetTarget(null)
-    }
-  }
-  window.addEventListener('keydown', onKey)
-  return () => window.removeEventListener('keydown', onKey)
-}, [createOpen, resetTarget])
-
   async function handleSave() {
     setSaving(true)
     try {
@@ -2428,6 +2446,7 @@ useEffect(() => {
       })
       setSaved(d.settings)
       setForm(d.settings)
+      setLang(d.settings.defaultInterfaceLang)
       showToast('Settings saved')
     } catch (err) {
       showToast(err.message, true)

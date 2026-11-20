@@ -49,6 +49,7 @@ const createReportSchema = z.object({
   notes: z.string().trim().max(500).optional().nullable(),
   latitude: z.coerce.number().min(-90).max(90).optional().nullable(),
   longitude: z.coerce.number().min(-180).max(180).optional().nullable(),
+  lang: z.enum(['en', 'tl']).optional(),
 })
 
 const updateReportSchema = z.object({
@@ -62,7 +63,7 @@ const reportInclude = {
   diagnosis: true,
 }
 
-async function executeAndSaveDiagnosis({ reportId, crop, pestCategory, severity, notes, image }) {
+async function executeAndSaveDiagnosis({ reportId, crop, pestCategory, severity, notes, image, lang = 'en' }) {
   try {
     const aiResult = await diagnoseReport({
       crop,
@@ -70,6 +71,7 @@ async function executeAndSaveDiagnosis({ reportId, crop, pestCategory, severity,
       severity,
       notes: notes || '',
       image,
+      lang,
     })
 
     if (!aiResult.imageValid) {
@@ -218,13 +220,14 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
     })
 
     const diagnosis = await executeAndSaveDiagnosis({
-      reportId: report.id,
-      crop: field.crop,
-      pestCategory: parsed.pestCategory,
-      severity: parsed.severity,
-      notes: parsed.notes,
-      image: { buffer: req.file.buffer, mimeType: req.file.mimetype },
-    })
+    reportId: report.id,
+    crop: field.crop,
+    pestCategory: parsed.pestCategory,
+    severity: parsed.severity,
+    notes: parsed.notes,
+    lang: parsed.lang || 'en',
+    image: { buffer: req.file.buffer, mimeType: req.file.mimetype },
+  })
 
     res.status(201).json({
       report: { ...report, diagnosis },
@@ -264,7 +267,7 @@ router.post(
       if (dlError || !blob) {
         throw new AppError(502, 'STORAGE_ERROR', 'Could not retrieve stored photo for retry.')
       }
-
+      const requestedLang = (req.query?.lang || req.body?.lang) === 'tl' ? 'tl' : 'en'
       const buffer = Buffer.from(await blob.arrayBuffer())
       const diagnosis = await executeAndSaveDiagnosis({
         reportId: report.id,
@@ -272,6 +275,7 @@ router.post(
         pestCategory: report.pestCategory,
         severity: report.severity,
         notes: report.notes,
+        lang: requestedLang,
         image: { buffer, mimeType: blob.type || 'image/jpeg' },
       })
 

@@ -6,8 +6,8 @@ import { getSettings } from '../config/settingsStore.js'
 
 const router = Router()
 router.get('/config', (_req, res) => {
-  const { allowRegistrations, defaultInterfaceLang } = getSettings()
-  res.json({ allowRegistrations, defaultInterfaceLang })
+  const { allowRegistrations, defaultInterfaceLang, aiDiagnosisLang } = getSettings()
+  res.json({ allowRegistrations, defaultInterfaceLang, aiDiagnosisLang })
 })
 
 router.post('/register', (req, res, next) => {

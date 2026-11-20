@@ -1,4 +1,5 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useState, useEffect } from 'react'
+import { apiFetch } from './api.js'
 
 const DICT = {
   en: {
@@ -77,6 +78,17 @@ const LangContext = createContext({
 
 export function LangProvider({ children }) {
   const [lang, setLangState] = useState(() => localStorage.getItem('scoutipm_lang') || 'en')
+
+  useEffect(() => {
+    if (localStorage.getItem('scoutipm_lang')) return
+    apiFetch('/auth/config')
+      .then((cfg) => {
+        if (cfg?.defaultInterfaceLang === 'tl' || cfg?.defaultInterfaceLang === 'en') {
+          setLangState(cfg.defaultInterfaceLang)
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   function setLang(next) {
     setLangState(next)
