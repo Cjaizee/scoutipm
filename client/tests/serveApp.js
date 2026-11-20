@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Serve the production build inside the test runner; no orphan preview process.
 export default async function serveApp() {
   const root = fileURLToPath(new URL('../dist/', import.meta.url))
   const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }
