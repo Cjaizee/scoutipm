@@ -296,19 +296,76 @@ function LoginPage({ onAuth, showToast }) {
   )
 }
 
+function formatIpmSteps(text) {
+  if (!text) return []
+  const stepLabels = ['Monitor', 'Cultural', 'Biological', 'Chemical (last resort)']
+  // Split into numbered steps if the model returned numbered points or sentences
+  const numbered = text
+    .split(/(?:^|\n)\s*\d+[.)]\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+
+  if (numbered.length >= 2) {
+    return numbered.slice(0, 4).map((body, idx) => {
+      const colonIdx = body.indexOf(':')
+      if (colonIdx > 0 && colonIdx < 28) {
+        return { title: body.slice(0, colonIdx).trim(), desc: body.slice(colonIdx + 1).trim() }
+      }
+      return { title: stepLabels[idx] || `Step ${idx + 1}`, desc: body }
+    })
+  }
+
+  const sentences = text
+    .split(/(?<=\.)\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+
+  if (sentences.length >= 2) {
+    return sentences.slice(0, 4).map((s, idx) => ({
+      title: stepLabels[idx] || `Action ${idx + 1}`,
+      desc: s,
+    }))
+  }
+
+  return [{ title: 'Recommended IPM Action', desc: text }]
+}
+
 function ReportsPage({ onlyReview = false }) {
+  const { t } = useLang()
   const [reports, setReports] = useState([])
-  const [q, setQ] = useState('')
+  const [fields, setFields] = useState([])
+  const [filtersOpen, setFiltersOpen] = useState(true)
+
+  // Filter inputs
+  const [fieldId, setFieldId] = useState('')
   const [crop, setCrop] = useState('All crops')
+  const [severity, setSeverity] = useState('')
+  const [status, setStatus] = useState('')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [q, setQ] = useState('')
+
+  const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const navigate = useNavigate()
+  const PAGE_SIZE = 7
+
+  useEffect(() => {
+    apiFetch('/fields').then((d) => setFields(d.fields || []))
+  }, [])
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
       const params = new URLSearchParams()
+      if (fieldId) params.set('fieldId', fieldId)
       if (crop !== 'All crops') params.set('crop', crop)
+      if (severity) params.set('severity', severity)
+      if (status) params.set('status', status)
+      if (from) params.set('from', from)
+      if (to) params.set('to', to)
       if (q.trim()) params.set('q', q.trim())
+
       const data = await apiFetch(`/reports?${params.toString()}`)
       let list = data.reports || []
       if (onlyReview) {
@@ -320,45 +377,152 @@ function ReportsPage({ onlyReview = false }) {
         )
       }
       setReports(list)
+      setPage(1)
     } finally {
       setLoading(false)
     }
-  }, [crop, q, onlyReview])
+  }, [fieldId, crop, severity, status, from, to, q, onlyReview])
 
   useEffect(() => {
     load()
   }, [load])
 
+  function handleReset() {
+    setFieldId('')
+    setCrop('All crops')
+    setSeverity('')
+    setStatus('')
+    setFrom('')
+    setTo('')
+    setQ('')
+  }
+
+  const totalPages = Math.max(1, Math.ceil(reports.length / PAGE_SIZE))
+  const startIdx = (page - 1) * PAGE_SIZE
+  const paginated = reports.slice(startIdx, startIdx + PAGE_SIZE)
+
   return (
     <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 20 }}>
+      <div className="page-header-card">
         <div>
-          <h1>{onlyReview ? 'AI Review Queue' : 'Reports'}</h1>
+          <h1>{onlyReview ? t('aiReview') : t('reports')}</h1>
           <div className="mu">
             {onlyReview
               ? 'Reports where AI failed, rejected the photo, or flagged low confidence'
-              : 'Shared activity log backed by Supabase & Gemini RAG'}
+              : t('reportsSub')}
           </div>
         </div>
-        <Link className="btn" to="/report/new">＋ New Report</Link>
       </div>
 
-      <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
+      {/* Collapsible Filter Card */}
+      <div className="card" style={{ marginBottom: 14, padding: '14px 18px' }}>
+        <button
+          type="button"
+          onClick={() => setFiltersOpen(!filtersOpen)}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            border: 0,
+            background: 'none',
+            padding: 0,
+            font: 'inherit',
+            fontWeight: 600,
+            color: 'var(--tx)',
+            cursor: 'pointer',
+          }}
+        >
+          <span>Filter Reports</span>
+          <span className="mu" style={{ fontSize: 12 }}>{filtersOpen ? '▲' : '▼'}</span>
+        </button>
+
+        {filtersOpen && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))',
+              gap: 10,
+              marginTop: 12,
+              alignItems: 'end',
+            }}
+          >
+            <label>
+              <span className="mu" style={{ fontSize: 11 }}>Field</span>
+              <select value={fieldId} onChange={(e) => setFieldId(e.target.value)}>
+                <option value="">All fields</option>
+                {fields.map((f) => (
+                  <option key={f.id} value={f.id}>{f.name}</option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              <span className="mu" style={{ fontSize: 11 }}>{t('crop')}</span>
+              <select value={crop} onChange={(e) => setCrop(e.target.value)}>
+                <option value="All crops">{t('allCrops')}</option>
+                {CROPS.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              <span className="mu" style={{ fontSize: 11 }}>Severity</span>
+              <select value={severity} onChange={(e) => setSeverity(e.target.value)}>
+                <option value="">Any</option>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <option key={n} value={n}>{n} · {SV[n]}</option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              <span className="mu" style={{ fontSize: 11 }}>Status</span>
+              <select value={status} onChange={(e) => setStatus(e.target.value)}>
+                <option value="">All status</option>
+                <option value="COMPLETED">Done</option>
+                <option value="PENDING">Analyzing</option>
+                <option value="FAILED">Failed</option>
+                <option value="REJECTED">Not relevant</option>
+              </select>
+            </label>
+
+            <label>
+              <span className="mu" style={{ fontSize: 11 }}>{t('startDate')}</span>
+              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            </label>
+
+            <label>
+              <span className="mu" style={{ fontSize: 11 }}>{t('endDate')}</span>
+              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            </label>
+
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn s" onClick={handleReset} style={{ flex: 1 }}>
+                Reset
+              </button>
+              <button type="button" className="btn" onClick={load} style={{ flex: 1 }}>
+                Apply
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Search & New Report Row */}
+      <div style={{ display: 'flex', gap: 12, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
         <input
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search by field, diagnosis, notes, or scout..."
-          style={{ flex: 1, minWidth: 220, margin: 0 }}
+          placeholder="Search report by field, pest or scout..."
+          style={{ flex: 1, minWidth: 240, margin: 0 }}
         />
-        <select value={crop} onChange={(e) => setCrop(e.target.value)} style={{ width: 180, margin: 0 }}>
-          {['All crops', ...CROPS].map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
+        <Link className="btn" to="/report/new">＋ {t('newReport')}</Link>
       </div>
 
-      <div className="card" style={{ padding: 8 }}>
+      {/* Reports Table */}
+      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="tw">
           <table>
             <thead>
@@ -366,31 +530,40 @@ function ReportsPage({ onlyReview = false }) {
                 <th>PHOTO</th>
                 <th>FIELD</th>
                 <th>CROP</th>
-                <th>DIAGNOSIS</th>
+                <th>PEST</th>
                 <th>SEVERITY</th>
                 <th>AI STATUS</th>
                 <th>SCOUT</th>
                 <th>DATE</th>
+                <th>VIEW</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={8} className="mu" style={{ textAlign: 'center', padding: 24 }}>Loading reports...</td></tr>
-              ) : reports.length === 0 ? (
-                <tr><td colSpan={8} className="mu" style={{ textAlign: 'center', padding: 24 }}>No reports found.</td></tr>
+                <tr><td colSpan={9} className="mu" style={{ textAlign: 'center', padding: 28 }}>Loading reports...</td></tr>
+              ) : paginated.length === 0 ? (
+                <tr><td colSpan={9} className="mu" style={{ textAlign: 'center', padding: 28 }}>No reports found.</td></tr>
               ) : (
-                reports.map((r) => (
+                paginated.map((r) => (
                   <tr key={r.id} className="k" onClick={() => navigate(`/report/${r.id}`)}>
                     <td>
                       {r.photoUrl ? <img className="th" src={r.photoUrl} alt="" /> : <span className="th" />}
                     </td>
-                    <td>{r.field?.name}</td>
+                    <td style={{ fontWeight: 500 }}>{r.field?.name}</td>
                     <td>{r.field?.crop}</td>
                     <td>{r.diagnosis?.likelyCause || 'Pending'}</td>
                     <td><SeverityBadge n={r.severity} /></td>
                     <td><StatusBadge diagnosis={r.diagnosis} /></td>
                     <td>{r.scout?.name}</td>
-                    <td>{new Date(r.createdAt).toLocaleDateString()}</td>
+                    <td className="mu">
+                      {new Date(r.createdAt).toLocaleString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })}
+                    </td>
+                    <td style={{ color: 'var(--f)', fontWeight: 600 }}>View</td>
                   </tr>
                 ))
               )}
@@ -398,14 +571,55 @@ function ReportsPage({ onlyReview = false }) {
           </table>
         </div>
       </div>
+
+      {/* Pagination Footer */}
+      {reports.length > 0 && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, flexWrap: 'wrap', gap: 10 }}>
+          <div className="sm mu">
+            Showing {startIdx + 1}–{Math.min(startIdx + PAGE_SIZE, reports.length)} of {reports.length} reports
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              className="btn s"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              style={{ padding: '6px 11px' }}
+            >
+              ‹
+            </button>
+            {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+              <button
+                key={p}
+                type="button"
+                className={p === page ? 'btn' : 'btn s'}
+                onClick={() => setPage(p)}
+                style={{ padding: '6px 12px' }}
+              >
+                {p}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="btn s"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              style={{ padding: '6px 11px' }}
+            >
+              ›
+            </button>
+          </div>
+        </div>
+      )}
     </>
   )
 }
 
 function NewReportPage({ showToast }) {
+  const { t } = useLang()
   const [fields, setFields] = useState([])
   const [fieldId, setFieldId] = useState('')
-  const [pestCategory, setPestCategory] = useState('Disease')
+  const [pestCategory, setPestCategory] = useState('Insect')
   const [severity, setSeverity] = useState(3)
   const [notes, setNotes] = useState('')
   const [coords, setCoords] = useState({ latitude: '', longitude: '' })
@@ -413,6 +627,7 @@ function NewReportPage({ showToast }) {
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const navigate = useNavigate()
+  const selectedField = fields.find((f) => f.id === fieldId)
 
   useEffect(() => {
     apiFetch('/fields').then((d) => {
@@ -423,16 +638,15 @@ function NewReportPage({ showToast }) {
       navigator.geolocation.getCurrentPosition(
         (pos) =>
           setCoords({
-            latitude: pos.coords.latitude.toFixed(5),
-            longitude: pos.coords.longitude.toFixed(5),
+            latitude: pos.coords.latitude.toFixed(4),
+            longitude: pos.coords.longitude.toFixed(4),
           }),
         () => {}
       )
     }
   }, [])
 
-  async function handleFileChange(e) {
-    const file = e.target.files?.[0]
+  async function processFile(file) {
     if (!file) return
     setError('')
     try {
@@ -474,30 +688,73 @@ function NewReportPage({ showToast }) {
 
   return (
     <>
-      <h1>New Report</h1>
-      <p className="mu">Upload a crop photo to run Gemini + Pinecone IPM RAG diagnosis</p>
+      <div className="page-header-card">
+        <div>
+          <h1>{t('newReport')}</h1>
+          <div className="mu">Take a photo, describe the problem, and get an AI diagnosis</div>
+        </div>
+      </div>
 
-      <form className="g" style={{ maxWidth: 760, marginTop: 16 }} onSubmit={handleSubmit}>
+      <form
+        className="g"
+        style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.35fr)', alignItems: 'start' }}
+        onSubmit={handleSubmit}
+      >
+        {/* Left Card: Photo Upload */}
         <div className="card">
-          <h3>1. Photo (required)</h3>
-          <label className="drop" style={{ marginTop: 12 }}>
+          <h3 style={{ marginBottom: 14 }}>1. Photo (required)</h3>
+          <div
+            className="drop"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault()
+              processFile(e.dataTransfer.files?.[0])
+            }}
+          >
             {photo ? (
               <img src={photo.previewUrl} alt="Preview" />
             ) : (
               <>
-                <b>Take a photo or choose from gallery</b>
-                <div className="mu sm">JPG, PNG or WebP · max 5 MB</div>
+                <span className="brand-mark" style={{ width: 44, height: 44, marginBottom: 12 }}>📷</span>
+                <b>Take a photo or drop an image here</b>
+                <div className="mu sm" style={{ marginTop: 4 }}>JPG, PNG or WebP - max 5 MB</div>
               </>
             )}
-            <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden onChange={handleFileChange} />
-          </label>
+          </div>
+
+          <div className="g g2" style={{ marginTop: 12 }}>
+            <label className="btn" style={{ margin: 0, cursor: 'pointer' }}>
+              Take photo
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                capture="environment"
+                hidden
+                onChange={(e) => processFile(e.target.files?.[0])}
+              />
+            </label>
+            <label className="btn s" style={{ margin: 0, cursor: 'pointer' }}>
+              Choose file
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                hidden
+                onChange={(e) => processFile(e.target.files?.[0])}
+              />
+            </label>
+          </div>
+          <div className="mu" style={{ fontSize: 12, marginTop: 10 }}>
+            Photos are compressed before upload to save mobile data.
+          </div>
         </div>
 
+        {/* Right Card: Report Details */}
         <div className="card">
-          <h3>2. Report details</h3>
-          <label style={{ marginTop: 12 }}>
+          <h3 style={{ marginBottom: 14 }}>2. Report details</h3>
+          <label>
             Field *
             <select value={fieldId} onChange={(e) => setFieldId(e.target.value)} required>
+              {fields.length === 0 && <option value="">No fields yet — add one first</option>}
               {fields.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name} · {f.crop} {f.location ? `· ${f.location}` : ''}
@@ -505,11 +762,15 @@ function NewReportPage({ showToast }) {
               ))}
             </select>
           </label>
-          <Link to="/fields" className="sm" style={{ color: 'var(--f)' }}>＋ Add or manage fields</Link>
+          <div style={{ marginTop: 6 }}>
+            <Link to="/fields" className="sm" style={{ color: 'var(--f)', fontWeight: 600 }}>
+              ＋ Add or manage fields
+            </Link>
+          </div>
 
           <div style={{ marginTop: 16 }}>
             <label>Pest category *</label>
-            <div className="seg" style={{ marginTop: 4 }}>
+            <div className="seg" style={{ marginTop: 6 }}>
               {CATS.map((c) => (
                 <label key={c}>
                   <input type="radio" name="cat" checked={pestCategory === c} onChange={() => setPestCategory(c)} />
@@ -521,27 +782,79 @@ function NewReportPage({ showToast }) {
 
           <div style={{ marginTop: 16 }}>
             <label>Severity * (1 = low, 5 = critical)</label>
-            <div className="seg" style={{ marginTop: 4 }}>
-              {[1, 2, 3, 4, 5].map((n) => (
-                <label key={n}>
-                  <input type="radio" name="sev" checked={severity === n} onChange={() => setSeverity(n)} />
-                  {n} {SV[n]}
-                </label>
-              ))}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 8, marginTop: 6 }}>
+              {[1, 2, 3, 4, 5].map((n) => {
+                const active = severity === n
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setSeverity(n)}
+                    style={{
+                      padding: '10px 6px',
+                      borderRadius: 10,
+                      border: active ? '1.5px solid var(--f)' : '1px solid var(--border-strong)',
+                      background: active ? 'var(--tint)' : 'var(--surface)',
+                      color: active ? 'var(--f)' : 'var(--tx)',
+                      cursor: 'pointer',
+                      textAlign: 'center',
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: 15 }}>{n}</div>
+                    <div style={{ fontSize: 11, color: active ? 'var(--f)' : 'var(--mu)' }}>{SV[n]}</div>
+                  </button>
+                )
+              })}
             </div>
           </div>
 
           <label style={{ marginTop: 16 }}>
-            Field notes (optional)
-            <textarea rows={3} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Describe symptoms, spread, or plant stage..." />
+            Notes (optional)
+            <textarea
+              rows={3}
+              maxLength={500}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Describe what you see on the plants..."
+            />
           </label>
+
+          {/* Scout-Friendly Location Pill */}
+          <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span className="b">
+              📍 {selectedField?.location || 'Field location'}
+              {coords.latitude && coords.longitude ? ' · GPS pin attached' : ''}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (!navigator.geolocation) return
+                navigator.geolocation.getCurrentPosition(
+                  (pos) => {
+                    setCoords({
+                      latitude: pos.coords.latitude.toFixed(5),
+                      longitude: pos.coords.longitude.toFixed(5),
+                    })
+                    showToast('GPS location refreshed')
+                  },
+                  () => showToast('GPS unavailable — using field location instead', true)
+                )
+              }}
+              style={{ border: 0, background: 'none', color: 'var(--f)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+            >
+              {coords.latitude ? 'Refresh GPS' : 'Use current GPS'}
+            </button>
+          </div>
+
+          {error && <div className="al d" style={{ marginTop: 14 }}>{error}</div>}
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
+            <Link to="/reports" className="btn s">{t('cancel')}</Link>
+            <button className="btn" type="submit" disabled={submitting}>
+              {submitting ? 'Analyzing...' : t('submitAnalyze')}
+            </button>
+          </div>
         </div>
-
-        {error && <div className="al d">{error}</div>}
-
-        <button className="btn w" type="submit" disabled={submitting}>
-          {submitting ? 'Uploading & Running AI RAG Diagnosis...' : 'Submit & Analyze'}
-        </button>
       </form>
     </>
   )
@@ -551,16 +864,40 @@ function ReportDetailPage({ user, showToast }) {
   const { id } = useParams()
   const [report, setReport] = useState(null)
   const [retrying, setRetrying] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [editSeverity, setEditSeverity] = useState(3)
+  const [editNotes, setEditNotes] = useState('')
+  const [savingEdit, setSavingEdit] = useState(false)
   const navigate = useNavigate()
 
   const load = useCallback(async () => {
     const data = await apiFetch(`/reports/${id}`)
     setReport(data.report)
+    setEditSeverity(data.report.severity)
+    setEditNotes(data.report.notes || '')
   }, [id])
 
   useEffect(() => {
     load()
   }, [load])
+
+  async function handleSaveEdit(e) {
+    e.preventDefault()
+    setSavingEdit(true)
+    try {
+      const data = await apiFetch(`/reports/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ severity: editSeverity, notes: editNotes }),
+      })
+      setReport(data.report)
+      setEditing(false)
+      showToast('Report updated')
+    } catch (err) {
+      showToast(err.message, true)
+    } finally {
+      setSavingEdit(false)
+    }
+  }
 
   async function handleRetry() {
     setRetrying(true)
@@ -588,52 +925,160 @@ function ReportDetailPage({ user, showToast }) {
   const confPct = diag?.confidence != null ? Math.round(diag.confidence * 100) : 0
   const rawOut = diag?.rawResponse?.modelOutput || {}
   const canModify = user.role === 'ADMIN' || report.scoutId === user.id
+  const ipmSteps = formatIpmSteps(diag?.recommendedAction)
+  const shortCode = `R-${report.id.slice(0, 4).toUpperCase()}`
 
   return (
     <>
-      <Link to="/reports" className="sm" style={{ color: 'var(--f)' }}>← Back to reports</Link>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '12px 0 20px' }}>
+      <div style={{ marginBottom: 10 }}>
+        <Link to="/reports" className="sm" style={{ color: 'var(--f)', fontWeight: 600 }}>← Back to reports</Link>
+      </div>
+
+      {/* Top Header Card */}
+      <div className="page-header-card">
         <div>
           <h1>{report.field?.name} · {report.field?.crop}</h1>
-          <div className="mu">By {report.scout?.name} · {new Date(report.createdAt).toLocaleString()}</div>
+          <div className="mu">
+            Report #{shortCode} · {new Date(report.createdAt).toLocaleString()} by {report.scout?.name}
+          </div>
         </div>
         {canModify && (
-          <button className="btn s" onClick={handleDelete} style={{ color: 'var(--hi)', borderColor: 'var(--hi)' }}>
-            Delete
-          </button>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button type="button" className="btn s" onClick={() => setEditing(!editing)}>
+              {editing ? 'Cancel' : 'Edit'}
+            </button>
+            <button
+              type="button"
+              className="btn s"
+              onClick={handleDelete}
+              style={{ color: 'var(--hi)', borderColor: 'var(--border-strong)' }}
+            >
+              Delete
+            </button>
+          </div>
         )}
       </div>
 
-      <div className="g g3" style={{ alignItems: 'start' }}>
+      <div className="g" style={{ gridTemplateColumns: 'minmax(0, 1.05fr) minmax(0, 1fr)', alignItems: 'start' }}>
+        {/* Left Card: Photo + Metadata */}
         <div className="card">
           {report.photoUrl && (
-            <img src={report.photoUrl} alt="Report" style={{ width: '100%', borderRadius: 12, marginBottom: 12 }} />
+            <img
+              src={report.photoUrl}
+              alt="Report"
+              style={{ width: '100%', maxHeight: 340, objectFit: 'cover', borderRadius: 12, marginBottom: 16 }}
+            />
           )}
-          <div className="g" style={{ gridTemplateColumns: '1fr 1fr' }}>
-            <div><div className="cap mu">Category</div>{CAT_LABEL[report.pestCategory] || report.pestCategory}</div>
-            <div><div className="cap mu">Severity</div><SeverityBadge n={report.severity} /></div>
-          </div>
-          <div className="cap mu" style={{ marginTop: 12 }}>Notes</div>
-          <div>{report.notes || <span className="mu">No notes provided.</span>}</div>
+
+          {editing ? (
+            <form onSubmit={handleSaveEdit}>
+              <label>
+                Severity
+                <select value={editSeverity} onChange={(e) => setEditSeverity(Number(e.target.value))}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <option key={n} value={n}>{n} · {SV[n]}</option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ marginTop: 12 }}>
+                Notes
+                <textarea rows={3} maxLength={500} value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
+              </label>
+              <button className="btn" type="submit" disabled={savingEdit} style={{ marginTop: 12 }}>
+                {savingEdit ? 'Saving...' : 'Save changes'}
+              </button>
+            </form>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="mu">Pest category</span>
+                <b>{CAT_LABEL[report.pestCategory] || report.pestCategory}</b>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="mu">Severity</span>
+                <SeverityBadge n={report.severity} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="mu">Scout</span>
+                <b>{report.scout?.name}</b>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="mu">Date</span>
+                <b>{new Date(report.createdAt).toLocaleString()}</b>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="mu">Location</span>
+                <b>
+                  {report.field?.location || 'Field'}
+                  {report.latitude != null && report.longitude != null
+                    ? ` · ${report.latitude.toFixed(2)}, ${report.longitude.toFixed(2)}`
+                    : ''}
+                </b>
+              </div>
+              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+                <div className="mu" style={{ marginBottom: 4 }}>Notes</div>
+                <div>{report.notes || <span className="mu">No notes provided.</span>}</div>
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="card" style={{ gridColumn: 'span 2' }}>
-          <h3 style={{ marginBottom: 12 }}>AI RAG Diagnosis ({diag?.model || 'Gemini'})</h3>
+        {/* Right Card: AI Diagnosis & Edge-Case States */}
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+            <h2>AI Diagnosis</h2>
+            <StatusBadge diagnosis={diag} />
+          </div>
 
           {diag?.status === 'REJECTED' && (
-            <div className="al w">
-              <b>Photo Rejected:</b> Image did not show the reported crop or a valid plant/pest condition.
+            <div>
+              <div
+                style={{
+                  background: 'var(--mo-bg)',
+                  borderRadius: 12,
+                  padding: 28,
+                  textAlign: 'center',
+                  color: 'var(--mo)',
+                  fontSize: 28,
+                  marginBottom: 14,
+                }}
+              >
+                ⚠
+              </div>
+              <p style={{ fontWeight: 500, margin: '0 0 8px' }}>
+                This photo does not look like a crop, pest, or plant disease. No diagnosis was generated.
+              </p>
+              <p className="sm mu" style={{ margin: '0 0 16px' }}>
+                Tip: take a close, well-lit photo of the affected leaf or insect.
+              </p>
+              <Link to="/report/new" className="btn w">Retake photo</Link>
             </div>
           )}
 
           {diag?.status === 'FAILED' && (
-            <div className="al d">
-              <b>Diagnosis Failed:</b> {diag?.rawResponse?.error || 'Request timed out.'}
-              <div style={{ marginTop: 12 }}>
-                <button className="btn" onClick={handleRetry} disabled={retrying}>
-                  {retrying ? 'Retrying...' : 'Retry AI Analysis'}
-                </button>
+            <div>
+              <div
+                style={{
+                  background: 'var(--hi-bg)',
+                  borderRadius: 12,
+                  padding: 28,
+                  textAlign: 'center',
+                  color: 'var(--hi)',
+                  fontSize: 28,
+                  marginBottom: 14,
+                }}
+              >
+                ↻
               </div>
+              <p style={{ fontWeight: 500, margin: '0 0 8px' }}>
+                The analysis failed or timed out. Your report and photo are saved.
+              </p>
+              <p className="sm mu" style={{ margin: '0 0 16px' }}>
+                {diag?.rawResponse?.error || 'Check your connection and try again.'}
+              </p>
+              <button type="button" className="btn w" onClick={handleRetry} disabled={retrying}>
+                {retrying ? 'Retrying...' : 'Try again'}
+              </button>
             </div>
           )}
 
@@ -642,31 +1087,82 @@ function ReportDetailPage({ user, showToast }) {
               <div className="cap mu">LIKELY CAUSE</div>
               <h2 style={{ marginTop: 4 }}>{diag.likelyCause}</h2>
               {rawOut.secondaryCause && (
-                <div className="sm mu" style={{ marginTop: 4 }}>Runner-up: {rawOut.secondaryCause}</div>
+                <div className="sm mu" style={{ marginTop: 2 }}>Runner-up: {rawOut.secondaryCause}</div>
               )}
 
               <div style={{ margin: '16px 0' }}>
-                <div className="cap mu">CONFIDENCE · {confPct}%</div>
-                <div className="bar" style={{ marginTop: 4 }}>
-                  <div style={{ width: `${confPct}%`, background: diag.lowConfidence ? 'var(--mo)' : 'var(--f)' }} />
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+                  <span className="mu">AI confidence</span>
+                  <b>{confPct}%</b>
+                </div>
+                <div className="bar" style={{ marginTop: 6 }}>
+                  <div
+                    style={{
+                      width: `${confPct}%`,
+                      background: diag.lowConfidence ? '#eab308' : 'var(--f)',
+                    }}
+                  />
                 </div>
               </div>
 
               {diag.lowConfidence && (
-                <div className="al w" style={{ marginBottom: 12 }}>
-                  Low confidence diagnosis. Consult your municipal agriculturist before applying chemical controls.
+                <div style={{ marginBottom: 16 }}>
+                  <div className="al w" style={{ marginBottom: 10 }}>
+                    <b>Low confidence. Please consult an agronomist.</b>
+                  </div>
+                  <p className="sm mu" style={{ margin: '0 0 12px' }}>
+                    Recommendations are shown, but with a clear warning. Confirm with an agronomist before acting.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn s w"
+                    onClick={() => showToast('Flagged in AI Review queue for agronomist verification.')}
+                  >
+                    Request expert review
+                  </button>
                 </div>
               )}
 
               {rawOut.evidence && (
-                <div style={{ marginBottom: 12 }}>
+                <div style={{ marginBottom: 16 }}>
                   <div className="cap mu">VISUAL EVIDENCE</div>
-                  <p className="sm">{rawOut.evidence}</p>
+                  <p className="sm" style={{ margin: '6px 0 0' }}>{rawOut.evidence}</p>
                 </div>
               )}
 
-              <div className="cap mu">RECOMMENDED IPM ACTION</div>
-              <p>{diag.recommendedAction}</p>
+              <div className="cap mu" style={{ marginBottom: 10 }}>RECOMMENDED IPM ACTIONS</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
+                {ipmSteps.map((step, i) => (
+                  <div key={i} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                    <span
+                      style={{
+                        width: 24,
+                        height: 24,
+                        borderRadius: '50%',
+                        background: i === 3 ? 'var(--mo-bg)' : 'var(--tint)',
+                        color: i === 3 ? 'var(--mo)' : 'var(--f)',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                        marginTop: 2,
+                      }}
+                    >
+                      {i + 1}
+                    </span>
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{step.title}</div>
+                      <div className="sm mu">{step.desc}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="al inf">
+                ⚠ AI suggestion only. Please verify with an agronomist.
+              </div>
             </>
           )}
         </div>
@@ -676,24 +1172,46 @@ function ReportDetailPage({ user, showToast }) {
 }
 
 function FieldsPage({ user, showToast }) {
+  const { t } = useLang()
   const [fields, setFields] = useState([])
+  const [cropFilter, setCropFilter] = useState('All crops')
   const [name, setName] = useState('')
   const [crop, setCrop] = useState('Tomato')
   const [location, setLocation] = useState('')
+  const [editingId, setEditingId] = useState(null)
+  const [editForm, setEditForm] = useState({ name: '', crop: 'Tomato', location: '' })
+
+  const isAdmin = user?.role === 'ADMIN'
 
   const load = () => apiFetch('/fields').then((d) => setFields(d.fields || []))
   useEffect(() => { load() }, [])
 
   async function handleAdd(e) {
     e.preventDefault()
-    await apiFetch('/fields', { method: 'POST', body: JSON.stringify({ name, crop, location }) })
-    setName('')
-    setLocation('')
-    showToast('Field added')
-    load()
+    try {
+      await apiFetch('/fields', { method: 'POST', body: JSON.stringify({ name, crop, location }) })
+      setName('')
+      setLocation('')
+      showToast('Field added')
+      load()
+    } catch (err) {
+      showToast(err.message, true)
+    }
+  }
+
+  async function handleUpdate(id) {
+    try {
+      await apiFetch(`/fields/${id}`, { method: 'PATCH', body: JSON.stringify(editForm) })
+      setEditingId(null)
+      showToast('Field updated')
+      load()
+    } catch (err) {
+      showToast(err.message, true)
+    }
   }
 
   async function handleDelete(id) {
+    if (!window.confirm('Delete this field?')) return
     try {
       await apiFetch(`/fields/${id}`, { method: 'DELETE' })
       showToast('Field deleted')
@@ -703,50 +1221,167 @@ function FieldsPage({ user, showToast }) {
     }
   }
 
+  const visibleFields =
+    cropFilter === 'All crops' ? fields : fields.filter((f) => f.crop === cropFilter)
+
   return (
     <>
-      <h1>Fields</h1>
-      <p className="mu">Manage farm plots registered in ScoutIPM</p>
-
-      <div className="card" style={{ padding: 8, marginTop: 16 }}>
-        <div className="tw">
-          <table>
-            <thead>
-              <tr><th>FIELD</th><th>CROP</th><th>LOCATION</th><th>REPORTS</th><th>ACTIONS</th></tr>
-            </thead>
-            <tbody>
-              {fields.map((f) => (
-                <tr key={f.id}>
-                  <td>{f.name}</td>
-                  <td>{f.crop}</td>
-                  <td>{f.location || '—'}</td>
-                  <td>{f._count?.reports ?? 0}</td>
-                  <td>
-                    {user.role === 'ADMIN' ? (
-                      <button className="btn s" onClick={() => handleDelete(f.id)}>Delete</button>
-                    ) : (
-                      <span className="mu">Scout</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div className="page-header-card">
+        <div>
+          <h1>{t('fields')}</h1>
+          <div className="mu">{t('fieldsSub')}</div>
         </div>
-      </div>
-
-      <form className="card" style={{ marginTop: 16, maxWidth: 520 }} onSubmit={handleAdd}>
-        <h3>Add Field</h3>
-        <label style={{ marginTop: 12 }}>Field name *<input value={name} onChange={(e) => setName(e.target.value)} required /></label>
-        <label style={{ marginTop: 12 }}>
-          Crop *
-          <select value={crop} onChange={(e) => setCrop(e.target.value)}>
-            {CROPS.map((c) => <option key={c}>{c}</option>)}
+        <label style={{ width: 170 }}>
+          <span className="mu" style={{ fontSize: 11 }}>{t('crop')}</span>
+          <select value={cropFilter} onChange={(e) => setCropFilter(e.target.value)}>
+            <option value="All crops">{t('allCrops')}</option>
+            {CROPS.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
           </select>
         </label>
-        <label style={{ marginTop: 12 }}>Location<input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Barangay, Municipality" /></label>
-        <button className="btn" style={{ marginTop: 16 }} type="submit">Save Field</button>
-      </form>
+      </div>
+
+      <div className="g" style={{ gridTemplateColumns: 'minmax(0, 1.8fr) minmax(0, 1fr)', alignItems: 'start' }}>
+        {/* Left Table */}
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div className="tw">
+            <table>
+              <thead>
+                <tr>
+                  <th>FIELD</th>
+                  <th>CROP</th>
+                  <th>LOCATION</th>
+                  <th>REPORTS</th>
+                  <th>ADDED BY</th>
+                  <th>ACTIONS</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleFields.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="mu" style={{ textAlign: 'center', padding: 28 }}>
+                      No fields registered yet.
+                    </td>
+                  </tr>
+                ) : (
+                  visibleFields.map((f) => {
+                    const isEditing = editingId === f.id
+                    return (
+                      <tr key={f.id}>
+                        <td style={{ fontWeight: 500 }}>
+                          {isEditing ? (
+                            <input
+                              value={editForm.name}
+                              onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                              style={{ margin: 0 }}
+                            />
+                          ) : (
+                            f.name
+                          )}
+                        </td>
+                        <td>
+                          {isEditing ? (
+                            <select
+                              value={editForm.crop}
+                              onChange={(e) => setEditForm({ ...editForm, crop: e.target.value })}
+                              style={{ margin: 0 }}
+                            >
+                              {CROPS.map((c) => <option key={c}>{c}</option>)}
+                            </select>
+                          ) : (
+                            f.crop
+                          )}
+                        </td>
+                        <td>
+                          {isEditing ? (
+                            <input
+                              value={editForm.location}
+                              onChange={(e) => setEditForm({ ...editForm, location: e.target.value })}
+                              style={{ margin: 0 }}
+                            />
+                          ) : (
+                            f.location || '—'
+                          )}
+                        </td>
+                        <td>{f._count?.reports ?? 0}</td>
+                        <td>{f.createdBy?.name || '—'}</td>
+                        <td>
+                          {isAdmin ? (
+                            isEditing ? (
+                              <div style={{ display: 'flex', gap: 6 }}>
+                                <button type="button" className="btn" style={{ padding: '5px 10px' }} onClick={() => handleUpdate(f.id)}>
+                                  Save
+                                </button>
+                                <button type="button" className="btn s" style={{ padding: '5px 10px' }} onClick={() => setEditingId(null)}>
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <div style={{ display: 'flex', gap: 10 }}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingId(f.id)
+                                    setEditForm({ name: f.name, crop: f.crop, location: f.location || '' })
+                                  }}
+                                  style={{ border: 0, background: 'none', color: 'var(--f)', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDelete(f.id)}
+                                  style={{ border: 0, background: 'none', color: 'var(--hi)', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            )
+                          ) : (
+                            <span className="mu">Admin only</span>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Right Add Field Form */}
+        <form className="card" onSubmit={handleAdd}>
+          <h3>Add field</h3>
+          <label style={{ marginTop: 14 }}>
+            Field name
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. North Rice Paddy"
+              required
+            />
+          </label>
+          <label style={{ marginTop: 12 }}>
+            Crop
+            <select value={crop} onChange={(e) => setCrop(e.target.value)}>
+              {CROPS.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </label>
+          <label style={{ marginTop: 12 }}>
+            Location
+            <input
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Barangay, municipality, province"
+            />
+          </label>
+          <button className="btn w" style={{ marginTop: 18 }} type="submit">
+            {t('saveField')}
+          </button>
+        </form>
+      </div>
     </>
   )
 }
