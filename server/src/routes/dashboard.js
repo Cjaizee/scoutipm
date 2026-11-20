@@ -4,44 +4,92 @@ import { requireAuth } from '../middleware/auth.js'
 
 const router = Router()
 
+function summarize(reports) {
+  const completed = reports.filter((r) => r.diagnosis?.status === 'COMPLETED')
+  const avgConfidence = completed.length
+    ? Math.round(
+        (completed.reduce((acc, r) => acc + (r.diagnosis?.confidence || 0), 0) / completed.length) *
+          100
+      )
+    : 0
+
+  return {
+    totalReports: reports.length,
+    highSeverity: reports.filter((r) => r.severity >= 4).length,
+    activeScouts: new Set(reports.map((r) => r.scoutId)).size,
+    avgConfidence,
+    lowConfidence: completed.filter((r) => r.diagnosis?.lowConfidence).length,
+    failedDiagnoses: reports.filter((r) => r.diagnosis?.status === 'FAILED').length,
+  }
+}
+
 router.get('/', requireAuth, async (req, res, next) => {
   try {
     const { crop, from, to } = req.query
-    const where = {}
-    if (crop && crop !== 'All crops') where.field = { crop: String(crop) }
+    const baseWhere = {}
+    if (crop && crop !== 'All crops') baseWhere.field = { crop: String(crop) }
+
+    const where = { ...baseWhere }
+    let prevWhere = null
+
     if (from || to) {
       where.createdAt = {}
       if (from) where.createdAt.gte = new Date(`${from}T00:00:00.000Z`)
       if (to) where.createdAt.lte = new Date(`${to}T23:59:59.999Z`)
+
+      if (from && to) {
+        const startMs = new Date(`${from}T00:00:00.000Z`).getTime()
+        const endMs = new Date(`${to}T23:59:59.999Z`).getTime()
+        const span = Math.max(endMs - startMs, 86400000)
+        prevWhere = {
+          ...baseWhere,
+          createdAt: {
+            gte: new Date(startMs - span),
+            lt: new Date(startMs),
+          },
+        }
+      }
     }
 
-    const reports = await prisma.report.findMany({
-      where,
-      include: {
-        scout: { select: { id: true, name: true } },
-        field: { select: { id: true, name: true, crop: true, location: true } },
-        diagnosis: true,
-      },
-      orderBy: { createdAt: 'desc' },
-    })
+    const [reports, prevReports] = await Promise.all([
+      prisma.report.findMany({
+        where,
+        include: {
+          scout: { select: { id: true, name: true } },
+          field: { select: { id: true, name: true, crop: true, location: true } },
+          diagnosis: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prevWhere
+        ? prisma.report.findMany({
+            where: prevWhere,
+            include: { diagnosis: true },
+          })
+        : Promise.resolve(null),
+    ])
 
-    const completed = reports.filter((r) => r.diagnosis?.status === 'COMPLETED')
-    const avgConfidence = completed.length
-      ? Math.round(
-          (completed.reduce((acc, r) => acc + (r.diagnosis?.confidence || 0), 0) / completed.length) *
-            100
-        )
-      : 0
+    const summary = summarize(reports)
+    const prevSummary = prevReports ? summarize(prevReports) : null
+
+    const deltas = prevSummary
+      ? {
+          totalReportsPct: prevSummary.totalReports
+            ? Math.round(((summary.totalReports - prevSummary.totalReports) / prevSummary.totalReports) * 100)
+            : summary.totalReports > 0
+              ? 100
+              : 0,
+          highSeverityDiff: summary.highSeverity - prevSummary.highSeverity,
+          activeScoutsDiff: summary.activeScouts - prevSummary.activeScouts,
+          avgConfidenceDiff: summary.avgConfidence - prevSummary.avgConfidence,
+          lowConfidenceDiff: summary.lowConfidence - prevSummary.lowConfidence,
+          failedDiagnosesDiff: summary.failedDiagnoses - prevSummary.failedDiagnoses,
+        }
+      : null
 
     res.json({
-      summary: {
-        totalReports: reports.length,
-        highSeverity: reports.filter((r) => r.severity >= 4).length,
-        activeScouts: new Set(reports.map((r) => r.scoutId)).size,
-        avgConfidence,
-        lowConfidence: completed.filter((r) => r.diagnosis?.lowConfidence).length,
-        failedDiagnoses: reports.filter((r) => r.diagnosis?.status === 'FAILED').length,
-      },
+      summary,
+      deltas,
       reports,
     })
   } catch (err) {
