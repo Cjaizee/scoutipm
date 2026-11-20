@@ -1,6 +1,21 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Routes, Route, Navigate, Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { apiFetch, getToken, setToken } from './api.js'
+import { LangProvider, useLang } from './i18n.jsx'
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
+} from 'recharts'
 
 const SV = ['', 'Low', 'Mild', 'Moderate', 'High', 'Critical']
 const CATS = ['Insect', 'Disease', 'Weed', 'Nutrient deficiency', 'Other']
@@ -65,10 +80,22 @@ function StatusBadge({ diagnosis }) {
 }
 
 function SeverityBadge({ n }) {
+  const cls = n === 5 ? 'crit' : n === 4 ? 'hi' : n === 3 ? 'mo' : ''
   return (
-    <span className={`b ${n === 3 ? 'mo' : n > 3 ? 'hi' : ''}`}>
+    <span className={`b ${cls}`}>
       <i />
       {n} · {SV[n]}
+    </span>
+  )
+}
+
+function LeafMark() {
+  return (
+    <span className="brand-mark" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+        <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+      </svg>
     </span>
   )
 }
@@ -77,82 +104,121 @@ function Shell({ user, onLogout, toastMsg, children, title }) {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const location = useLocation()
+  const { lang, setLang, t } = useLang()
   const isAdmin = user?.role === 'ADMIN'
 
   const items = [
-    ['/reports', '▤', 'Reports'],
-    ['/dashboard', '▦', 'Dashboard'],
-    ['/fields', '❦', 'Fields'],
-    ...(isAdmin ? [['/review', '⚑', 'AI Review']] : []),
+    ['/dashboard', '▦', t('dashboard')],
+    ['/reports', '▤', t('reports')],
+    ['/fields', '❦', t('fields')],
+    ...(isAdmin
+      ? [['/review', '✦', t('aiReview')]]
+      : [['/profile', '☺', t('profile')]]),
   ]
+
+  const initials = user.name
+    .split(' ')
+    .map((s) => s[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase()
 
   return (
     <div className={`app ${collapsed ? 'c' : ''} ${mobileOpen ? 'o' : ''}`} id="app">
       <aside aria-label="Main">
-        <div className="brand">
+        <div className="brand" style={{ justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <LeafMark />
+            <span className="lb">ScoutIPM</span>
+          </div>
           <button
-            className="ico"
+            type="button"
             onClick={() => (window.innerWidth < 900 ? setMobileOpen(!mobileOpen) : setCollapsed(!collapsed))}
             aria-label="Toggle menu"
+            style={{ border: 0, background: 'none', color: 'var(--mu)', cursor: 'pointer', fontSize: 16 }}
           >
             ☰
           </button>
-          <span className="lb">ScoutIPM</span>
         </div>
 
-        <Link className="btn" to="/report/new" onClick={() => setMobileOpen(false)} style={{ justifyContent: 'space-between' }}>
-          <span className="lb">New Report</span>
-          <span>＋</span>
+        <Link className="new-report-cta" to="/report/new" onClick={() => setMobileOpen(false)}>
+          <span className="lb">{t('newReport')}</span>
+          <span className="new-report-plus">＋</span>
         </Link>
 
-        {items.map(([path, icon, label]) => (
-          <Link
-            key={path}
-            className={`nv ${location.pathname.startsWith(path) ? 'on' : ''}`}
-            to={path}
-            onClick={() => setMobileOpen(false)}
-          >
-            <span className="ico" style={{ width: 36, height: 36 }}>{icon}</span>
-            <span className="lb">{label}</span>
-          </Link>
-        ))}
+        {items.map(([path, icon, label]) => {
+          const active =
+            path === '/reports'
+              ? location.pathname === '/reports' || location.pathname.startsWith('/report/')
+              : location.pathname.startsWith(path)
+          return (
+            <Link
+              key={path}
+              className={`nv ${active ? 'on' : ''}`}
+              to={path}
+              onClick={() => setMobileOpen(false)}
+            >
+              <span className="ico">{icon}</span>
+              <span className="lb">{label}</span>
+            </Link>
+          )
+        })}
 
         <div style={{ flex: 1 }} />
 
-        <div className="nv">
-          <span
-            className="ico"
-            style={{ borderRadius: '50%', background: 'var(--tint)', color: 'var(--f)', fontSize: 14, fontWeight: 600 }}
+        <div className="lang-switch lb" role="group" aria-label="Language">
+          <button
+            type="button"
+            className={`lang-pill ${lang === 'en' ? 'active' : ''}`}
+            onClick={() => setLang('en')}
           >
-            {user.name.split(' ').map((s) => s[0]).join('').slice(0, 2)}
-          </span>
-          <span className="lb">
-            <b>{user.name}</b>
-            <br />
-            <span className="cap mu">{user.role}</span>
-          </span>
+            EN
+          </button>
+          <button
+            type="button"
+            className={`lang-pill ${lang === 'tl' ? 'active' : ''}`}
+            onClick={() => setLang('tl')}
+          >
+            Tagalog
+          </button>
         </div>
 
-        <button className="nv" onClick={onLogout} style={{ border: 0, background: 'none', cursor: 'pointer', font: 'inherit' }}>
-          <span className="ico" style={{ width: 36, height: 36, background: 'none', color: 'var(--tx)' }}>⇥</span>
-          <span className="lb">Log out</span>
+        <Link to="/profile" className="user-card" onClick={() => setMobileOpen(false)}>
+          <span className="user-avatar">{initials}</span>
+          <span className="lb" style={{ lineHeight: 1.25 }}>
+            <b style={{ fontSize: 13 }}>{user.name}</b>
+            <br />
+            <span className="mu" style={{ fontSize: 11 }}>{isAdmin ? 'Admin' : 'User'}</span>
+          </span>
+        </Link>
+
+        <button type="button" className="logout-btn" onClick={onLogout}>
+          <span style={{ width: 34, textAlign: 'center', fontSize: 15 }}>⇥</span>
+          <span className="lb">{t('logout')}</span>
         </button>
       </aside>
 
       <div style={{ minWidth: 0 }}>
         <div className="top">
-          <button className="ico" onClick={() => setMobileOpen(!mobileOpen)} aria-label="Open menu">☰</button>
+          <button
+            type="button"
+            onClick={() => setMobileOpen(!mobileOpen)}
+            aria-label="Open menu"
+            style={{ border: '1px solid var(--border)', background: 'var(--surface)', borderRadius: 8, padding: '6px 10px' }}
+          >
+            ☰
+          </button>
           <h3>{title}</h3>
         </div>
         <main>{children}</main>
       </div>
 
       <nav className="bot" aria-label="Primary">
-        <Link className={location.pathname === '/reports' ? 'on' : ''} to="/reports"><span>▤</span>Home</Link>
-        <Link className={location.pathname === '/dashboard' ? 'on' : ''} to="/dashboard"><span>▦</span>Dashboard</Link>
-        <Link to="/report/new"><span className="ico" style={{ width: 40, height: 40, marginTop: -18 }}>＋</span>New</Link>
-        <Link className={location.pathname === '/fields' ? 'on' : ''} to="/fields"><span>❦</span>Fields</Link>
-        <button onClick={onLogout} style={{ border: 0, background: 'none', color: 'var(--mu)', fontSize: 12 }}><span>⇥</span>Exit</button>
+        <Link className={location.pathname === '/dashboard' ? 'on' : ''} to="/dashboard"><span>▦</span>{t('dashboard')}</Link>
+        <Link className={location.pathname === '/reports' ? 'on' : ''} to="/reports"><span>▤</span>{t('reports')}</Link>
+        <Link to="/report/new"><span className="brand-mark" style={{ width: 36, height: 36, marginTop: -14 }}>＋</span>New</Link>
+        <Link className={location.pathname === '/fields' ? 'on' : ''} to="/fields"><span>❦</span>{t('fields')}</Link>
+        <Link className={location.pathname === '/profile' ? 'on' : ''} to="/profile"><span>☺</span>{t('profile')}</Link>
       </nav>
 
       {toastMsg && (
@@ -685,25 +751,464 @@ function FieldsPage({ user, showToast }) {
   )
 }
 
-function DashboardPage() {
+const CROP_COLORS = {
+  Rice: '#1e5641',
+  Corn: '#2e7d5b',
+  Tomato: '#52b788',
+  Banana: '#eab308',
+  Other: '#94a3b8',
+}
+
+function DeltaLabel({ value, suffix = '', invertColor = false }) {
+  if (value === null || value === undefined) return <div className="sm mu" style={{ marginTop: 6 }}>All-time window</div>
+  const positive = value > 0
+  const negative = value < 0
+  const good = invertColor ? negative : positive
+  const bad = invertColor ? positive : negative
+  const color = good ? 'var(--ok)' : bad ? 'var(--hi)' : 'var(--mu)'
+  const sign = value > 0 ? '+' : ''
+  return (
+    <div style={{ marginTop: 6, fontSize: 12, fontWeight: 600, color }}>
+      {sign}{value}{suffix} vs prev
+    </div>
+  )
+}
+
+function DashboardPage({ user }) {
+  const { t } = useLang()
+  const navigate = useNavigate()
+  const isAdmin = user?.role === 'ADMIN'
+
+  const [crop, setCrop] = useState('All crops')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
   const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    apiFetch('/dashboard').then(setData)
-  }, [])
+    setLoading(true)
+    const params = new URLSearchParams()
+    if (crop !== 'All crops') params.set('crop', crop)
+    if (from) params.set('from', from)
+    if (to) params.set('to', to)
+    apiFetch(`/dashboard?${params.toString()}`)
+      .then(setData)
+      .finally(() => setLoading(false))
+  }, [crop, from, to])
 
-  if (!data) return <div className="mu">Loading dashboard...</div>
-  const { summary } = data
+  if (!data && loading) return <div className="mu">Loading dashboard...</div>
+
+  const summary = data?.summary || {
+    totalReports: 0,
+    highSeverity: 0,
+    activeScouts: 0,
+    avgConfidence: 0,
+    lowConfidence: 0,
+    failedDiagnoses: 0,
+  }
+  const deltas = data?.deltas || {}
+  const reports = data?.reports || []
+
+  // 1. Reports over time (grouped by date)
+  const dayMap = new Map()
+  ;[...reports].reverse().forEach((r) => {
+    const label = new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    dayMap.set(label, (dayMap.get(label) || 0) + 1)
+  })
+  const overTimeData = Array.from(dayMap.entries()).map(([date, count]) => ({ date, count }))
+
+  // 2. Reports by pest type
+  const pestOrder = [
+    ['INSECT', 'Insect'],
+    ['DISEASE', 'Disease'],
+    ['WEED', 'Weed'],
+    ['NUTRIENT_DEFICIENCY', 'Nutr.'],
+    ['OTHER', 'Other'],
+  ]
+  const byPestData = pestOrder.map(([key, label]) => ({
+    name: label,
+    count: reports.filter((r) => (r.pestCategory || '').toUpperCase() === key || r.pestCategory === label).length,
+  }))
+
+  // 3. Reports by crop
+  const cropCounts = CROPS.map((c) => {
+    const count = reports.filter((r) => r.field?.crop === c).length
+    const pct = reports.length ? Math.round((count / reports.length) * 100) : 0
+    return { name: c, value: count, pct, color: CROP_COLORS[c] || '#1e5641' }
+  }).filter((c) => c.value > 0)
+
+  // 4. High-severity cases
+  const highCases = reports.filter((r) => r.severity >= 4).slice(0, 6)
+
+  // 5. Map markers (fields with coordinates or deterministic layout positions)
+  const fieldMarkers = Array.from(
+    new Map(
+      reports.map((r, idx) => [
+        r.fieldId || r.id,
+        {
+          id: r.fieldId || r.id,
+          name: r.field?.name || 'Field',
+          location: r.field?.location || '',
+          severity: r.severity,
+          x: 20 + ((idx * 23) % 62),
+          y: 22 + ((idx * 31) % 56),
+        },
+      ])
+    ).values()
+  )
 
   return (
     <>
-      <h1>Dashboard</h1>
-      <p className="mu">Live field scouting and AI diagnosis overview</p>
-      <div className="g g4" style={{ marginTop: 16 }}>
-        <div className="card"><div className="cap mu">TOTAL REPORTS</div><div className="kpi">{summary.totalReports}</div></div>
-        <div className="card"><div className="cap mu">HIGH-SEVERITY CASES</div><div className="kpi">{summary.highSeverity}</div></div>
-        <div className="card"><div className="cap mu">ACTIVE SCOUTS</div><div className="kpi">{summary.activeScouts}</div></div>
-        <div className="card"><div className="cap mu">AVG. AI CONFIDENCE</div><div className="kpi">{summary.avgConfidence}%</div></div>
+      {/* Top Filter Bar */}
+      <div className="page-header-card">
+        <div>
+          <h1>{isAdmin ? t('adminDashboard') : t('dashboard')}</h1>
+          <div className="mu">{isAdmin ? t('dashSubAdmin') : t('dashSubUser')}</div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
+          <label style={{ width: 150 }}>
+            <span className="mu" style={{ fontSize: 11 }}>{t('crop')}</span>
+            <select value={crop} onChange={(e) => setCrop(e.target.value)}>
+              <option value="All crops">{t('allCrops')}</option>
+              {CROPS.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <label style={{ width: 145 }}>
+            <span className="mu" style={{ fontSize: 11 }}>{t('startDate')}</span>
+            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </label>
+          <label style={{ width: 145 }}>
+            <span className="mu" style={{ fontSize: 11 }}>{t('endDate')}</span>
+            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          </label>
+        </div>
+      </div>
+
+      {/* Row 1: 3 Analytics Charts */}
+      <div className="g g3" style={{ marginBottom: 16 }}>
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <h3>{t('reportsOverTime')}</h3>
+            {deltas.totalReportsPct != null && (
+              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--ok)' }}>
+                {deltas.totalReportsPct >= 0 ? `+${deltas.totalReportsPct}% ↗` : `${deltas.totalReportsPct}% ↘`}
+              </span>
+            )}
+          </div>
+          <div style={{ height: 170 }}>
+            {overTimeData.length === 0 ? (
+              <div className="mu sm" style={{ paddingTop: 60, textAlign: 'center' }}>No timeline data yet</div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={overTimeData} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="scoutArea" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#1e5641" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="#1e5641" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e6ede8" />
+                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#5e7369' }} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#5e7369' }} axisLine={false} tickLine={false} />
+                  <Tooltip />
+                  <Area type="monotone" dataKey="count" stroke="#1e5641" strokeWidth={2.2} fill="url(#scoutArea)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </div>
+
+        <div className="card">
+          <h3 style={{ marginBottom: 12 }}>{t('reportsByPest')}</h3>
+          <div style={{ height: 170 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={byPestData} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#5e7369' }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#5e7369' }} axisLine={false} tickLine={false} />
+                <Tooltip cursor={{ fill: '#f1f5f2' }} />
+                <Bar dataKey="count" fill="#1e5641" radius={[6, 6, 6, 6]} maxBarSize={32} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="card">
+          <h3 style={{ marginBottom: 12 }}>{t('reportsByCrop')}</h3>
+          {cropCounts.length === 0 ? (
+            <div className="mu sm" style={{ paddingTop: 60, textAlign: 'center' }}>No crop reports yet</div>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, height: 170 }}>
+              <div style={{ width: '52%', height: '100%' }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={cropCounts}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius={38}
+                      outerRadius={62}
+                      paddingAngle={2}
+                    >
+                      {cropCounts.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {cropCounts.map((c) => (
+                  <div key={c.name} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                    <span style={{ width: 8, height: 8, borderRadius: '50%', background: c.color, flexShrink: 0 }} />
+                    <span style={{ fontWeight: 500 }}>{c.name}</span>
+                    <span className="mu" style={{ marginLeft: 'auto' }}>{c.pct}%</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Row 2: KPI Cards (+ Admin Map) */}
+      {isAdmin ? (
+        <div className="g" style={{ gridTemplateColumns: 'minmax(0, 1.55fr) minmax(0, 1fr)', marginBottom: 20 }}>
+          <div className="g g3">
+            <div className="card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="cap mu">{t('totalReports')}</span>
+                <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>▤</span>
+              </div>
+              <div className="kpi">{summary.totalReports}</div>
+              <DeltaLabel value={deltas.totalReportsPct} suffix="%" />
+            </div>
+
+            <div className="card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="cap mu">{t('activeScouts')}</span>
+                <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>☺</span>
+              </div>
+              <div className="kpi">{summary.activeScouts}</div>
+              <DeltaLabel value={deltas.activeScoutsDiff} />
+            </div>
+
+            <div className="card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="cap mu">HIGH-SEVERITY</span>
+                <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>⚠</span>
+              </div>
+              <div className="kpi">{summary.highSeverity}</div>
+              <DeltaLabel value={deltas.highSeverityDiff} invertColor />
+            </div>
+
+            <div className="card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="cap mu">{t('avgConfidence')}</span>
+                <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>✓</span>
+              </div>
+              <div className="kpi">{summary.avgConfidence}%</div>
+              <DeltaLabel value={deltas.avgConfidenceDiff} suffix="%" />
+            </div>
+
+            <div className="card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="cap mu">{t('lowConfidence')}</span>
+                <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>✦</span>
+              </div>
+              <div className="kpi">{summary.lowConfidence}</div>
+              <DeltaLabel value={deltas.lowConfidenceDiff} invertColor />
+            </div>
+
+            <div className="card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="cap mu">{t('failedDiagnoses')}</span>
+                <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>↻</span>
+              </div>
+              <div className="kpi">{summary.failedDiagnoses}</div>
+              <DeltaLabel value={deltas.failedDiagnosesDiff} invertColor />
+            </div>
+          </div>
+
+          <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3>{t('reportsMap')}</h3>
+              <div style={{ display: 'flex', gap: 10, fontSize: 11 }}>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#1e6b47', marginRight: 4 }} />Low</span>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#eab308', marginRight: 4 }} />Moderate</span>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#dc2626', marginRight: 4 }} />High</span>
+              </div>
+            </div>
+            <div
+              style={{
+                flex: 1,
+                minHeight: 190,
+                borderRadius: 12,
+                background: 'linear-gradient(135deg, #dce8e1 0%, #e9f1ec 50%, #d4e3da 100%)',
+                position: 'relative',
+                overflow: 'hidden',
+                border: '1px solid var(--border)',
+              }}
+            >
+              {fieldMarkers.map((m) => {
+                const dotColor = m.severity >= 4 ? '#dc2626' : m.severity === 3 ? '#eab308' : '#1e6b47'
+                const size = m.severity >= 4 ? 14 : 10
+                return (
+                  <div
+                    key={m.id}
+                    title={`${m.name}${m.location ? ` (${m.location})` : ''} · Severity ${m.severity}`}
+                    style={{
+                      position: 'absolute',
+                      left: `${m.x}%`,
+                      top: `${m.y}%`,
+                      width: size,
+                      height: size,
+                      borderRadius: '50%',
+                      background: dotColor,
+                      border: '2px solid #fff',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
+                    }}
+                  />
+                )
+              })}
+              {fieldMarkers.length === 0 && (
+                <div className="mu sm" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  No field locations plotted yet
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="g g4" style={{ marginBottom: 20 }}>
+          <div className="card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="cap mu">{t('totalReports')}</span>
+              <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>▤</span>
+            </div>
+            <div className="kpi">{summary.totalReports}</div>
+            <DeltaLabel value={deltas.totalReportsPct} suffix="%" />
+          </div>
+
+          <div className="card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="cap mu">{t('highSeverity')}</span>
+              <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>✦</span>
+            </div>
+            <div className="kpi">{summary.highSeverity}</div>
+            <DeltaLabel value={deltas.highSeverityDiff} invertColor />
+          </div>
+
+          <div className="card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="cap mu">{t('activeScouts')}</span>
+              <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>☺</span>
+            </div>
+            <div className="kpi">{summary.activeScouts}</div>
+            <DeltaLabel value={deltas.activeScoutsDiff} />
+          </div>
+
+          <div className="card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="cap mu">{t('avgConfidence')}</span>
+              <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>✓</span>
+            </div>
+            <div className="kpi">{summary.avgConfidence}%</div>
+            <DeltaLabel value={deltas.avgConfidenceDiff} suffix="%" />
+          </div>
+        </div>
+      )}
+
+      {/* Row 3: High-Severity Cases Table */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <h2>{t('highSeverityCases')}</h2>
+        {isAdmin && (
+          <Link to="/reports" style={{ fontSize: 13, fontWeight: 600, color: 'var(--f)' }}>
+            {t('viewAllReports')} →
+          </Link>
+        )}
+      </div>
+
+      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="tw">
+          <table>
+            <thead>
+              <tr>
+                <th>TIME</th>
+                <th>SCOUT</th>
+                <th>FIELD</th>
+                <th>CROP</th>
+                <th>PEST</th>
+                <th>SEVERITY</th>
+                <th>AI CONFIDENCE</th>
+                {isAdmin && <th>ACTION</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {highCases.length === 0 ? (
+                <tr>
+                  <td colSpan={isAdmin ? 8 : 7} className="mu" style={{ textAlign: 'center', padding: 24 }}>
+                    No high-severity cases in this date range.
+                  </td>
+                </tr>
+              ) : (
+                highCases.map((r) => (
+                  <tr key={r.id} className="k" onClick={() => navigate(`/report/${r.id}`)}>
+                    <td>
+                      {new Date(r.createdAt).toLocaleString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })}
+                    </td>
+                    <td>{r.scout?.name}</td>
+                    <td>{r.field?.name}</td>
+                    <td>{r.field?.crop}</td>
+                    <td>{r.diagnosis?.likelyCause || 'Pending'}</td>
+                    <td><SeverityBadge n={r.severity} /></td>
+                    <td>{r.diagnosis?.confidence != null ? `${Math.round(r.diagnosis.confidence * 100)}%` : '—'}</td>
+                    {isAdmin && (
+                      <td style={{ color: 'var(--f)', fontWeight: 600 }}>Review</td>
+                    )}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
+  )
+}
+
+function ProfilePage({ user }) {
+  return (
+    <>
+      <div className="page-header-card">
+        <div>
+          <h1>Profile</h1>
+          <div className="mu">Account details and cooperative role</div>
+        </div>
+      </div>
+      <div className="card" style={{ maxWidth: 520 }}>
+        <div className="g g2">
+          <div>
+            <div className="cap mu">Full Name</div>
+            <div style={{ fontWeight: 600, marginTop: 4 }}>{user.name}</div>
+          </div>
+          <div>
+            <div className="cap mu">Role</div>
+            <div style={{ fontWeight: 600, marginTop: 4 }}>{user.role === 'ADMIN' ? 'Admin' : 'Scout / User'}</div>
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <div className="cap mu">Email</div>
+            <div style={{ fontWeight: 600, marginTop: 4 }}>{user.email}</div>
+          </div>
+        </div>
       </div>
     </>
   )
@@ -747,17 +1252,20 @@ export default function App() {
   }
 
   return (
-    <Shell user={user} onLogout={handleLogout} toastMsg={toastMsg} title="ScoutIPM">
-      <Routes>
-        <Route path="/" element={<Navigate to="/reports" replace />} />
-        <Route path="/reports" element={<ReportsPage />} />
-        <Route path="/report/new" element={<NewReportPage showToast={showToast} />} />
-        <Route path="/report/:id" element={<ReportDetailPage user={user} showToast={showToast} />} />
-        <Route path="/fields" element={<FieldsPage user={user} showToast={showToast} />} />
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/review" element={<ReportsPage onlyReview />} />
-        <Route path="*" element={<Navigate to="/reports" replace />} />
-      </Routes>
-    </Shell>
+    <LangProvider>
+      <Shell user={user} onLogout={handleLogout} toastMsg={toastMsg} title="ScoutIPM">
+        <Routes>
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/dashboard" element={<DashboardPage user={user} />} />
+          <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/report/new" element={<NewReportPage showToast={showToast} />} />
+          <Route path="/report/:id" element={<ReportDetailPage user={user} showToast={showToast} />} />
+          <Route path="/fields" element={<FieldsPage user={user} showToast={showToast} />} />
+          <Route path="/review" element={<ReportsPage onlyReview />} />
+          <Route path="/profile" element={<ProfilePage user={user} />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+      </Shell>
+    </LangProvider>
   )
 }
