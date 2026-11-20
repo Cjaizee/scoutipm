@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { reportVisibilityWhere, privateResponse } from '../middleware/reportVisibility.js'
 import multer from 'multer'
 import crypto from 'crypto'
 import { z } from 'zod'
@@ -61,12 +62,6 @@ const reportInclude = {
   diagnosis: true,
 }
 
-// Use the authenticated server-side role, never a role supplied in query/body.
-// Admins can view all reports; other accounts can view USER-authored reports only.
-function reportVisibilityWhere(user) {
-  return user.role === 'ADMIN' ? {} : { scout: { is: { role: 'USER' } } }
-}
-
 async function executeAndSaveDiagnosis({ reportId, crop, pestCategory, severity, notes, image }) {
   try {
     const aiResult = await diagnoseReport({
@@ -116,17 +111,8 @@ async function executeAndSaveDiagnosis({ reportId, crop, pestCategory, severity,
   }
 }
 
-// Temporary diagnostics for report reads. Inspect these in Network > Headers.
-// No tokens or personal details are exposed.
-function reportReadDiagnostics(req, res, next) {
-  res.setHeader('Cache-Control', 'private, no-store')
-  res.setHeader('X-Reports-Handler', 'visibility-v2')
-  res.setHeader('X-Reports-Viewer-Role', req.user.role)
-  next()
-}
-
 // GET /api/reports
-router.get('/', requireAuth, reportReadDiagnostics, async (req, res, next) => {
+router.get('/', requireAuth, privateResponse, async (req, res, next) => {
   try {
     const { fieldId, crop, severity, status, from, to, q } = req.query
     const where = reportVisibilityWhere(req.user)
@@ -165,7 +151,7 @@ router.get('/', requireAuth, reportReadDiagnostics, async (req, res, next) => {
 })
 
 // GET /api/reports/:id
-router.get('/:id', requireAuth, reportReadDiagnostics, async (req, res, next) => {
+router.get('/:id', requireAuth, privateResponse, async (req, res, next) => {
   try {
     const report = await prisma.report.findFirst({
       where: {
