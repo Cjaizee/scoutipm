@@ -19,7 +19,6 @@ router.post('/register', (req, res, next) => {
   return register(req, res, next)
 })
 
-router.post('/register', register)
 router.post('/login', loginLimiter, login)
 router.get('/me', requireAuth, getMe)
 
