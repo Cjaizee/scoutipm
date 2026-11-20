@@ -234,6 +234,42 @@ function Shell({ user, onLogout, toastMsg, children, title }) {
   )
 }
 
+function PasswordInput({ value, onChange, required = false, minLength, placeholder = '••••••••' }) {
+  const [visible, setVisible] = useState(false)
+
+  return (
+    <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+      <input
+        type={visible ? 'text' : 'password'}
+        value={value}
+        onChange={onChange}
+        required={required}
+        minLength={minLength}
+        placeholder={placeholder}
+        style={{ paddingRight: 58, margin: 0 }}
+      />
+      <button
+        type="button"
+        onClick={() => setVisible((v) => !v)}
+        aria-label={visible ? 'Hide password' : 'Show password'}
+        style={{
+          position: 'absolute',
+          right: 10,
+          border: 0,
+          background: 'none',
+          color: 'var(--f)',
+          fontSize: 12,
+          fontWeight: 600,
+          cursor: 'pointer',
+          padding: '4px 6px',
+        }}
+      >
+        {visible ? 'Hide' : 'Show'}
+      </button>
+    </div>
+  )
+}
+
 function LoginPage({ onAuth, showToast }) {
   const [isRegister, setIsRegister] = useState(false)
   const [allowRegister, setAllowRegister] = useState(true)
@@ -290,9 +326,14 @@ function LoginPage({ onAuth, showToast }) {
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </label>
         <label style={{ marginTop: 12 }}>
-          Password
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-        </label>
+        Password
+        <PasswordInput
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+          minLength={isRegister ? 6 : undefined}
+        />
+      </label>
         {error && <div className="em" role="alert">{error}</div>}
         <button className="btn w" type="submit" disabled={busy} style={{ marginTop: 16 }}>
           {busy ? 'Please wait...' : isRegister ? 'Register' : 'Log in'}
@@ -2149,7 +2190,10 @@ function UsersPage({ currentUser, showToast }) {
                       <td style={{ position: 'relative' }}>
                         <button
                           type="button"
-                          onClick={() => setOpenMenuId(openMenuId === u.id ? null : u.id)}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setOpenMenuId(openMenuId === u.id ? null : u.id)
+                          }}
                           aria-label="User actions"
                           style={{ border: 0, background: 'none', fontSize: 18, cursor: 'pointer', color: 'var(--mu)', padding: '2px 8px' }}
                         >
@@ -2244,9 +2288,14 @@ function UsersPage({ currentUser, showToast }) {
               <input type="email" value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} required />
             </label>
             <label style={{ marginTop: 12 }}>
-              Temporary password
-              <input type="password" value={createForm.password} onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })} required minLength={6} />
-            </label>
+            Temporary password
+            <PasswordInput
+              value={createForm.password}
+              onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
+              required
+              minLength={6}
+            />
+          </label>
             <label style={{ marginTop: 12 }}>
               Role
               <select value={createForm.role} onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}>
@@ -2269,7 +2318,12 @@ function UsersPage({ currentUser, showToast }) {
             <h3>Reset password for {resetUser.name}</h3>
             <label style={{ marginTop: 12 }}>
               New password (min 6 characters)
-              <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={6} />
+              <PasswordInput
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+                minLength={6}
+              />
             </label>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
               <button type="button" className="btn s" onClick={() => setResetUser(null)}>Cancel</button>
@@ -2301,6 +2355,13 @@ function SettingsPage({ showToast }) {
       }
     })
   }, [])
+
+  useEffect(() => {
+  if (!openMenuId) return
+  const close = () => setOpenMenuId(null)
+  window.addEventListener('click', close)
+  return () => window.removeEventListener('click', close)
+}, [openMenuId])
 
   async function handleSave() {
     setSaving(true)
@@ -2489,6 +2550,21 @@ function SettingsPage({ showToast }) {
   )
 }
 
+function NotFoundPage() {
+  return (
+    <div className="card" style={{ maxWidth: 480, margin: '40px auto', textAlign: 'center', padding: 32 }}>
+      <div className="brand" style={{ justifyContent: 'center', marginBottom: 12 }}>
+        <LeafMark />ScoutIPM
+      </div>
+      <h2>Page not found</h2>
+      <p className="mu" style={{ margin: '8px 0 20px' }}>
+        The page you are looking for does not exist or has been moved.
+      </p>
+      <Link to="/dashboard" className="btn">Back to Dashboard</Link>
+    </div>
+  )
+}
+
 export default function App() {
   const [user, setUser] = useState(null)
   const [checking, setChecking] = useState(true)
@@ -2532,16 +2608,15 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage user={user} />} />
-          <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/reports" element={<ReportsPage user={user} />} />
           <Route path="/report/new" element={<NewReportPage showToast={showToast} />} />
           <Route path="/report/:id" element={<ReportDetailPage user={user} showToast={showToast} />} />
           <Route path="/fields" element={<FieldsPage user={user} showToast={showToast} />} />
-          <Route path="/review" element={<ReportsPage onlyReview />} />
+          <Route path="/review" element={<ReportsPage user={user} onlyReview />} />
           <Route path="/profile" element={<ProfilePage user={user} />} />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
           <Route path="/users" element={<UsersPage currentUser={user} showToast={showToast} />} />
           <Route path="/settings" element={<SettingsPage showToast={showToast} />} />
-          <Route path="/reports" element={<ReportsPage user={user} />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Shell>
     </LangProvider>
