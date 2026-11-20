@@ -8,6 +8,7 @@ import authRouter from './routes/auth.js'
 import fieldsRouter from './routes/fields.js'
 import reportsRouter from './routes/reports.js'
 import dashboardRouter from './routes/dashboard.js'
+import adminRouter from './routes/admin.js'
 
 const app = express()
 const PORT = process.env.PORT || 3000
@@ -33,6 +34,7 @@ if (useSandbox) {
   app.use('/api/fields', fieldsRouter)
   app.use('/api/reports', reportsRouter)
   app.use('/api/dashboard', dashboardRouter)
+  app.use('/api/admin', adminRouter)
 }
 
 app.use((_req, res) => {

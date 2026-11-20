@@ -108,12 +108,16 @@ function Shell({ user, onLogout, toastMsg, children, title }) {
   const isAdmin = user?.role === 'ADMIN'
 
   const items = [
-    ['/dashboard', '▦', t('dashboard')],
-    ['/reports', '▤', t('reports')],
-    ['/fields', '❦', t('fields')],
-    ...(isAdmin
-      ? [['/review', '✦', t('aiReview')]]
-      : [['/profile', '☺', t('profile')]]),
+  ['/dashboard', '▦', t('dashboard')],
+  ['/reports', '▤', t('reports')],
+  ['/fields', '❦', t('fields')],
+  ...(isAdmin
+    ? [
+        ['/users', '☺', 'Users'],
+        ['/review', '✦', t('aiReview')],
+        ['/settings', '⚙', 'Settings'],
+      ]
+    : [['/profile', '☺', t('profile')]]),
   ]
 
   const initials = user.name
@@ -232,12 +236,24 @@ function Shell({ user, onLogout, toastMsg, children, title }) {
 
 function LoginPage({ onAuth, showToast }) {
   const [isRegister, setIsRegister] = useState(false)
+  const [allowRegister, setAllowRegister] = useState(true)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
+
+  useEffect(() => {
+    apiFetch('/auth/config')
+      .then((cfg) => {
+        if (typeof cfg.allowRegistrations === 'boolean') {
+          setAllowRegister(cfg.allowRegistrations)
+          if (!cfg.allowRegistrations) setIsRegister(false)
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -250,7 +266,7 @@ function LoginPage({ onAuth, showToast }) {
       setToken(data.token)
       onAuth(data.user)
       showToast(`Welcome, ${data.user.name.split(' ')[0]}!`)
-      navigate('/reports')
+      navigate('/dashboard')
     } catch (err) {
       setError(err.message)
     } finally {
@@ -260,7 +276,7 @@ function LoginPage({ onAuth, showToast }) {
 
   return (
     <div className="lg">
-      <div className="brand"><span className="ico">❦</span>ScoutIPM</div>
+      <div className="brand"><LeafMark />ScoutIPM</div>
       <h2>{isRegister ? 'Create your scout account' : 'Log in to report and track crop pests'}</h2>
       <form className="card" style={{ marginTop: 16 }} onSubmit={handleSubmit}>
         {isRegister && (
@@ -281,16 +297,23 @@ function LoginPage({ onAuth, showToast }) {
         <button className="btn w" type="submit" disabled={busy} style={{ marginTop: 16 }}>
           {busy ? 'Please wait...' : isRegister ? 'Register' : 'Log in'}
         </button>
-        <p className="sm mu" style={{ marginTop: 12 }}>
-          {isRegister ? 'Already have an account?' : 'Need a scout account?'}{' '}
-          <button
-            type="button"
-            onClick={() => { setIsRegister(!isRegister); setError('') }}
-            style={{ background: 'none', border: 0, color: 'var(--f)', fontWeight: 600, cursor: 'pointer', padding: 0 }}
-          >
-            {isRegister ? 'Log in' : 'Register here'}
-          </button>
-        </p>
+
+        {allowRegister ? (
+          <p className="sm mu" style={{ marginTop: 12 }}>
+            {isRegister ? 'Already have an account?' : 'Need a scout account?'}{' '}
+            <button
+              type="button"
+              onClick={() => { setIsRegister(!isRegister); setError('') }}
+              style={{ background: 'none', border: 0, color: 'var(--f)', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+            >
+              {isRegister ? 'Log in' : 'Register here'}
+            </button>
+          </p>
+        ) : (
+          <p className="sm mu" style={{ marginTop: 12 }}>
+            Public sign-up is closed. Ask an administrator to create your account.
+          </p>
+        )}
       </form>
     </div>
   )
@@ -1849,6 +1872,555 @@ function ProfilePage({ user }) {
   )
 }
 
+function UsersPage({ currentUser, showToast }) {
+  const [users, setUsers] = useState([])
+  const [q, setQ] = useState('')
+  const [roleFilter, setRoleFilter] = useState('ALL')
+  const [statusFilter, setStatusFilter] = useState('ALL')
+  const [page, setPage] = useState(1)
+  const [openMenuId, setOpenMenuId] = useState(null)
+
+  // Modals
+  const [showCreate, setShowCreate] = useState(false)
+  const [createForm, setCreateForm] = useState({ name: '', email: '', password: '', role: 'USER' })
+  const [creating, setCreating] = useState(false)
+
+  const [resetUser, setResetUser] = useState(null)
+  const [newPassword, setNewPassword] = useState('')
+  const [resetting, setResetting] = useState(false)
+
+  const PAGE_SIZE = 8
+
+  const load = useCallback(() => {
+    apiFetch('/admin/users').then((d) => setUsers(d.users || []))
+  }, [])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  async function handleCreateUser(e) {
+    e.preventDefault()
+    setCreating(true)
+    try {
+      await apiFetch('/admin/users', { method: 'POST', body: JSON.stringify(createForm) })
+      setShowCreate(false)
+      setCreateForm({ name: '', email: '', password: '', role: 'USER' })
+      showToast('Account created')
+      load()
+    } catch (err) {
+      showToast(err.message, true)
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  async function handleToggleRole(u) {
+    setOpenMenuId(null)
+    const nextRole = u.role === 'ADMIN' ? 'USER' : 'ADMIN'
+    try {
+      await apiFetch(`/admin/users/${u.id}/role`, {
+        method: 'PATCH',
+        body: JSON.stringify({ role: nextRole }),
+      })
+      showToast(`${u.name} is now ${nextRole === 'ADMIN' ? 'Admin' : 'User'}`)
+      load()
+    } catch (err) {
+      showToast(err.message, true)
+    }
+  }
+
+  async function handleToggleStatus(u) {
+    setOpenMenuId(null)
+    try {
+      await apiFetch(`/admin/users/${u.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isActive: !u.isActive }),
+      })
+      showToast(u.isActive ? `${u.name}'s account disabled` : `${u.name}'s account enabled`)
+      load()
+    } catch (err) {
+      showToast(err.message, true)
+    }
+  }
+
+  async function handleResetPassword(e) {
+    e.preventDefault()
+    if (!resetUser) return
+    setResetting(true)
+    try {
+      await apiFetch(`/admin/users/${resetUser.id}/reset-password`, {
+        method: 'POST',
+        body: JSON.stringify({ newPassword }),
+      })
+      showToast(`Password reset for ${resetUser.name}`)
+      setResetUser(null)
+      setNewPassword('')
+    } catch (err) {
+      showToast(err.message, true)
+    } finally {
+      setResetting(false)
+    }
+  }
+
+  const filtered = users.filter((u) => {
+    if (roleFilter !== 'ALL' && u.role !== roleFilter) return false
+    if (statusFilter === 'ACTIVE' && !u.isActive) return false
+    if (statusFilter === 'DISABLED' && u.isActive) return false
+    if (q.trim()) {
+      const term = q.toLowerCase()
+      if (!u.name.toLowerCase().includes(term) && !u.email.toLowerCase().includes(term)) return false
+    }
+    return true
+  })
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const startIdx = (page - 1) * PAGE_SIZE
+  const paginated = filtered.slice(startIdx, startIdx + PAGE_SIZE)
+
+  return (
+    <>
+      <div className="page-header-card">
+        <div>
+          <h1>Users</h1>
+          <div className="mu">Create accounts, change roles, and control who can sign in</div>
+        </div>
+        <button type="button" className="btn" onClick={() => setShowCreate(true)}>
+          ＋ Create account
+        </button>
+      </div>
+
+      {/* Search + Role/Status Filters */}
+      <div style={{ display: 'flex', gap: 12, marginBottom: 14, flexWrap: 'wrap', alignItems: 'end' }}>
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => { setQ(e.target.value); setPage(1) }}
+          placeholder="Search by name or email..."
+          style={{ flex: 1, minWidth: 240, margin: 0 }}
+        />
+        <label style={{ width: 150 }}>
+          <span className="mu" style={{ fontSize: 11 }}>Role</span>
+          <select value={roleFilter} onChange={(e) => { setRoleFilter(e.target.value); setPage(1) }}>
+            <option value="ALL">All roles</option>
+            <option value="USER">User</option>
+            <option value="ADMIN">Admin</option>
+          </select>
+        </label>
+        <label style={{ width: 150 }}>
+          <span className="mu" style={{ fontSize: 11 }}>Status</span>
+          <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1) }}>
+            <option value="ALL">All statuses</option>
+            <option value="ACTIVE">Active</option>
+            <option value="DISABLED">Disabled</option>
+          </select>
+        </label>
+      </div>
+
+      {/* Users Table */}
+      <div className="card" style={{ padding: 0, overflow: 'visible' }}>
+        <div className="tw" style={{ overflow: 'visible' }}>
+          <table>
+            <thead>
+              <tr>
+                <th>NAME</th>
+                <th>EMAIL</th>
+                <th>ROLE</th>
+                <th>STATUS</th>
+                <th>JOINED</th>
+                <th>LAST ACTIVE</th>
+                <th style={{ width: 48 }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {paginated.length === 0 ? (
+                <tr><td colSpan={7} className="mu" style={{ textAlign: 'center', padding: 28 }}>No users match your filters.</td></tr>
+              ) : (
+                paginated.map((u) => {
+                  const initials = u.name.split(' ').map((s) => s[0]).join('').slice(0, 2).toUpperCase()
+                  const isYou = u.id === currentUser.id
+                  return (
+                    <tr key={u.id}>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <span className="user-avatar">{initials}</span>
+                          <b>{u.name}</b>
+                          {isYou && <span className="mu sm">(you)</span>}
+                        </div>
+                      </td>
+                      <td className="mu">{u.email}</td>
+                      <td>
+                        <span
+                          style={{
+                            display: 'inline-block',
+                            padding: '3px 10px',
+                            borderRadius: 999,
+                            fontSize: 12,
+                            fontWeight: 600,
+                            background: u.role === 'ADMIN' ? 'var(--tint)' : 'var(--surface-alt)',
+                            color: u.role === 'ADMIN' ? 'var(--f)' : 'var(--tx)',
+                            border: '1px solid var(--border)',
+                          }}
+                        >
+                          {u.role === 'ADMIN' ? 'Admin' : 'User'}
+                        </span>
+                      </td>
+                      <td>
+                        {u.isActive ? (
+                          <span className="b"><i />Active</span>
+                        ) : (
+                          <span className="b" style={{ background: '#e5e7eb', color: '#4b5563' }}><i />Disabled</span>
+                        )}
+                      </td>
+                      <td className="mu">
+                        {new Date(u.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                      </td>
+                      <td className="mu">
+                        {new Date(u.updatedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                      </td>
+                      <td style={{ position: 'relative' }}>
+                        <button
+                          type="button"
+                          onClick={() => setOpenMenuId(openMenuId === u.id ? null : u.id)}
+                          aria-label="User actions"
+                          style={{ border: 0, background: 'none', fontSize: 18, cursor: 'pointer', color: 'var(--mu)', padding: '2px 8px' }}
+                        >
+                          ⋮
+                        </button>
+                        {openMenuId === u.id && (
+                          <div
+                            className="card"
+                            style={{
+                              position: 'absolute',
+                              right: 14,
+                              top: 38,
+                              width: 175,
+                              padding: 6,
+                              zIndex: 40,
+                              boxShadow: '0 10px 25px rgba(0,0,0,0.12)',
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleToggleRole(u)}
+                              style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', border: 0, background: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13 }}
+                            >
+                              🛡 Change role ({u.role === 'ADMIN' ? 'User' : 'Admin'})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setOpenMenuId(null); setResetUser(u); setNewPassword('') }}
+                              style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', border: 0, background: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13 }}
+                            >
+                              🔑 Reset password
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleStatus(u)}
+                              style={{
+                                display: 'block',
+                                width: '100%',
+                                textAlign: 'left',
+                                padding: '8px 10px',
+                                border: 0,
+                                background: u.isActive ? 'var(--hi-bg)' : 'var(--ok-bg)',
+                                color: u.isActive ? 'var(--hi)' : 'var(--ok)',
+                                borderRadius: 8,
+                                cursor: 'pointer',
+                                fontSize: 13,
+                                fontWeight: 600,
+                                marginTop: 4,
+                              }}
+                            >
+                              {u.isActive ? '⊘ Disable account' : '✓ Enable account'}
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Pagination Footer */}
+      {filtered.length > 0 && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
+          <div className="sm mu">
+            Showing {startIdx + 1}–{Math.min(startIdx + PAGE_SIZE, filtered.length)} of {filtered.length} users
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button type="button" className="btn s" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} style={{ padding: '6px 11px' }}>‹</button>
+            {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+              <button key={p} type="button" className={p === page ? 'btn' : 'btn s'} onClick={() => setPage(p)} style={{ padding: '6px 12px' }}>{p}</button>
+            ))}
+            <button type="button" className="btn s" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} style={{ padding: '6px 11px' }}>›</button>
+          </div>
+        </div>
+      )}
+
+      {/* Create Account Modal */}
+      {showCreate && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}>
+          <form className="card" style={{ width: '100%', maxWidth: 420 }} onSubmit={handleCreateUser}>
+            <h3>Create account</h3>
+            <label style={{ marginTop: 12 }}>
+              Full name
+              <input value={createForm.name} onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })} required minLength={2} />
+            </label>
+            <label style={{ marginTop: 12 }}>
+              Email
+              <input type="email" value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} required />
+            </label>
+            <label style={{ marginTop: 12 }}>
+              Temporary password
+              <input type="password" value={createForm.password} onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })} required minLength={6} />
+            </label>
+            <label style={{ marginTop: 12 }}>
+              Role
+              <select value={createForm.role} onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}>
+                <option value="USER">User (Scout)</option>
+                <option value="ADMIN">Admin</option>
+              </select>
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
+              <button type="button" className="btn s" onClick={() => setShowCreate(false)}>Cancel</button>
+              <button type="submit" className="btn" disabled={creating}>{creating ? 'Creating...' : 'Create account'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Reset Password Modal */}
+      {resetUser && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}>
+          <form className="card" style={{ width: '100%', maxWidth: 400 }} onSubmit={handleResetPassword}>
+            <h3>Reset password for {resetUser.name}</h3>
+            <label style={{ marginTop: 12 }}>
+              New password (min 6 characters)
+              <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={6} />
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
+              <button type="button" className="btn s" onClick={() => setResetUser(null)}>Cancel</button>
+              <button type="submit" className="btn" disabled={resetting}>{resetting ? 'Saving...' : 'Reset password'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </>
+  )
+}
+
+function SettingsPage({ showToast }) {
+  const [saved, setSaved] = useState(null)
+  const [form, setForm] = useState({
+    lowConfidenceThreshold: 60,
+    severityAlertLevel: 4,
+    defaultInterfaceLang: 'en',
+    aiDiagnosisLang: 'same',
+    allowRegistrations: true,
+  })
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    apiFetch('/admin/settings').then((d) => {
+      if (d.settings) {
+        setSaved(d.settings)
+        setForm(d.settings)
+      }
+    })
+  }, [])
+
+  async function handleSave() {
+    setSaving(true)
+    try {
+      const d = await apiFetch('/admin/settings', {
+        method: 'PUT',
+        body: JSON.stringify(form),
+      })
+      setSaved(d.settings)
+      setForm(d.settings)
+      showToast('Settings saved')
+    } catch (err) {
+      showToast(err.message, true)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function handleDiscard() {
+    if (saved) setForm(saved)
+    showToast('Changes discarded')
+  }
+
+  return (
+    <>
+      <div className="page-header-card">
+        <div>
+          <h1>Settings</h1>
+          <div className="mu">Control how the AI flags reports, who gets alerts, and how new users join</div>
+        </div>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button type="button" className="btn s" onClick={handleDiscard}>Discard</button>
+          <button type="button" className="btn" onClick={handleSave} disabled={saving}>
+            {saving ? 'Saving...' : 'Save changes'}
+          </button>
+        </div>
+      </div>
+
+      {/* Low-confidence threshold */}
+      <div className="card" style={{ marginBottom: 16 }}>
+        <h3>Low-confidence threshold</h3>
+        <p className="sm mu" style={{ margin: '4px 0 16px' }}>
+          Reports with an AI confidence below this value are marked &quot;Low confidence&quot; and ask the scout to confirm with an agronomist.
+        </p>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 240 }}>
+            <input
+              type="range"
+              min={10}
+              max={95}
+              step={5}
+              value={form.lowConfidenceThreshold}
+              onChange={(e) => setForm({ ...form, lowConfidenceThreshold: Number(e.target.value) })}
+              style={{ accentColor: 'var(--f)', margin: 0 }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--mu)', marginTop: 4 }}>
+              <span>0%</span>
+              <span>25%</span>
+              <span>50%</span>
+              <span>75%</span>
+              <span>100%</span>
+            </div>
+          </div>
+          <div style={{ fontSize: 26, fontWeight: 700, color: 'var(--f)' }}>
+            {form.lowConfidenceThreshold}% <span className="sm mu" style={{ fontWeight: 400 }}>{form.lowConfidenceThreshold === 60 ? 'default' : ''}</span>
+          </div>
+        </div>
+
+        <div className="al" style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span className="b mo">Low confidence</span>
+          <span className="sm mu">
+            At {form.lowConfidenceThreshold}%, reports scoring below {form.lowConfidenceThreshold}% confidence will automatically enter the AI Review queue.
+          </span>
+        </div>
+      </div>
+
+      {/* Middle 2-Column Cards */}
+      <div className="g g2" style={{ marginBottom: 16 }}>
+        <div className="card">
+          <h3>Severity alert level</h3>
+          <p className="sm mu" style={{ margin: '4px 0 14px' }}>
+            Admins get an alert when a report reaches this severity or higher.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 8 }}>
+            {[1, 2, 3, 4, 5].map((n) => {
+              const active = form.severityAlertLevel === n
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setForm({ ...form, severityAlertLevel: n })}
+                  style={{
+                    padding: '10px 4px',
+                    borderRadius: 10,
+                    border: active ? '1.5px solid var(--f)' : '1px solid var(--border-strong)',
+                    background: active ? 'var(--tint)' : 'var(--surface)',
+                    color: active ? 'var(--f)' : 'var(--tx)',
+                    cursor: 'pointer',
+                    textAlign: 'center',
+                  }}
+                >
+                  <div style={{ fontWeight: 700, fontSize: 15 }}>{n}</div>
+                  <div style={{ fontSize: 11, color: active ? 'var(--f)' : 'var(--mu)' }}>{SV[n]}</div>
+                </button>
+              )
+            })}
+          </div>
+          <div className="al d" style={{ marginTop: 14 }}>
+            ● Alerts fire for severity {form.severityAlertLevel} ({SV[form.severityAlertLevel]}) and above.
+          </div>
+        </div>
+
+        <div className="card">
+          <h3>Language defaults</h3>
+          <p className="sm mu" style={{ margin: '4px 0 14px' }}>
+            Used for new accounts and for AI diagnosis text. Users can still switch with the EN / Tagalog toggle.
+          </p>
+          <div className="sm mu" style={{ marginBottom: 6 }}>Interface language</div>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+            <button
+              type="button"
+              className={form.defaultInterfaceLang === 'en' ? 'btn' : 'btn s'}
+              onClick={() => setForm({ ...form, defaultInterfaceLang: 'en' })}
+            >
+              English
+            </button>
+            <button
+              type="button"
+              className={form.defaultInterfaceLang === 'tl' ? 'btn' : 'btn s'}
+              onClick={() => setForm({ ...form, defaultInterfaceLang: 'tl' })}
+            >
+              Tagalog
+            </button>
+          </div>
+
+          <label>
+            <span className="sm mu">AI diagnosis language</span>
+            <select
+              value={form.aiDiagnosisLang}
+              onChange={(e) => setForm({ ...form, aiDiagnosisLang: e.target.value })}
+            >
+              <option value="same">Same as interface language</option>
+              <option value="en">English</option>
+              <option value="tl">Tagalog</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      {/* Allow new registrations */}
+      <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
+        <div>
+          <h3>Allow new registrations</h3>
+          <p className="sm mu" style={{ margin: '4px 0 0' }}>
+            When off, the sign-up page is closed. Only admins can add people from Users, using Create account.
+          </p>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: form.allowRegistrations ? 'var(--f)' : 'var(--mu)' }}>
+            {form.allowRegistrations ? 'On' : 'Off'}
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={form.allowRegistrations}
+            onClick={() => setForm({ ...form, allowRegistrations: !form.allowRegistrations })}
+            style={{
+              width: 46,
+              height: 26,
+              borderRadius: 999,
+              border: 0,
+              padding: 3,
+              background: form.allowRegistrations ? 'var(--f)' : 'var(--border-strong)',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: form.allowRegistrations ? 'flex-end' : 'flex-start',
+            }}
+          >
+            <span style={{ width: 20, height: 20, borderRadius: '50%', background: '#fff' }} />
+          </button>
+        </div>
+      </div>
+    </>
+  )
+}
+
 export default function App() {
   const [user, setUser] = useState(null)
   const [checking, setChecking] = useState(true)
@@ -1899,6 +2471,8 @@ export default function App() {
           <Route path="/review" element={<ReportsPage onlyReview />} />
           <Route path="/profile" element={<ProfilePage user={user} />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/users" element={<UsersPage currentUser={user} showToast={showToast} />} />
+          <Route path="/settings" element={<SettingsPage showToast={showToast} />} />
         </Routes>
       </Shell>
     </LangProvider>
