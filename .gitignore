@@ -144,3 +144,7 @@ dist
 
 samples/npm run ping
 *.jpg
+
+# Browser test outputs
+client/test-results/
+client/playwright-report/
