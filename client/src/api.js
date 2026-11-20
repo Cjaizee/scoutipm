@@ -17,7 +17,7 @@ export async function apiFetch(path, options = {}) {
     headers.set('Content-Type', 'application/json')
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers })
+  const res = await fetch(`${API_BASE}${path}`, { ...options, cache: 'no-store', headers })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     throw new Error(data?.error?.message || `Request failed (${res.status})`)
