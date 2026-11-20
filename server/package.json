@@ -10,7 +10,8 @@
     "ping": "node --dns-result-order=ipv4first scripts/ping.js",
     "test:ai": "node --dns-result-order=ipv4first scripts/testDiagnose.js",
     "eval:run": "node --dns-result-order=ipv4first scripts/evaluate.js run",
-    "eval:report": "node scripts/evaluate.js report"
+    "eval:report": "node scripts/evaluate.js report",
+    "test:offline": "node --test test/reportSubmission.test.js test/authAvailability.test.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"
