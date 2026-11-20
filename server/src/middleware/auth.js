@@ -43,8 +43,16 @@ export async function requireAuth(req, res, next) {
         error: { code: 'UNAUTHORIZED', message: 'Session expired. Please log in again.' },
       })
     }
-    return res.status(401).json({
-      error: { code: 'UNAUTHORIZED', message: 'Invalid token.' },
+    if (err.name === 'JsonWebTokenError' || err.name === 'NotBeforeError') {
+      return res.status(401).json({
+        error: { code: 'UNAUTHORIZED', message: 'Invalid token.' },
+      })
+    }
+    // A database/network outage does not mean the JWT is invalid. Keep access
+    // denied for this request without telling clients to erase a valid session.
+    console.error('[Auth verification unavailable]', err.code || err.name)
+    return res.status(503).json({
+      error: { code: 'AUTH_UNAVAILABLE', message: 'Session verification is temporarily unavailable. Please try again when connected.' },
     })
   }
 }

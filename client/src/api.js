@@ -10,6 +10,7 @@ export function setToken(token) {
 }
 
 export async function apiFetch(path, options = {}) {
+  if (navigator.onLine === false) throw new TypeError('You are offline. Your session is kept on this device.')
   const headers = new Headers(options.headers || {})
   const token = getToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
@@ -18,18 +19,25 @@ export async function apiFetch(path, options = {}) {
   }
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, cache: 'no-store', headers })
+  const data = await res.json().catch(() => ({}))
 
-  if (res.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/register')) {
+  const invalidSession = res.status === 401 && data?.error?.code === 'UNAUTHORIZED'
+    && navigator.onLine !== false && token === getToken()
+  if (invalidSession && !path.startsWith('/auth/login') && !path.startsWith('/auth/register')) {
     setToken('')
-    if (window.location.pathname !== '/login') {
+    if (path !== '/auth/me' && window.location.pathname !== '/login') {
       window.location.href = '/login'
     }
-    throw new Error('Session expired. Please log in again.')
+    const error = new Error('Session expired. Please log in again.')
+    error.status = 401
+    error.invalidSession = true
+    throw error
   }
 
-  const data = await res.json().catch(() => ({}))
   if (!res.ok) {
-    throw new Error(data?.error?.message || `Request failed (${res.status})`)
+    const error = new Error(data?.error?.message || `Request failed (${res.status})`)
+    error.status = res.status
+    throw error
   }
   return data
 }
