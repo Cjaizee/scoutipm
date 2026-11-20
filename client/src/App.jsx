@@ -479,10 +479,14 @@ function ReportsPage({ user, onlyReview = false }) {
         <div>
           <h1>{onlyReview ? t('aiReview') : t('reports')}</h1>
           <div className="mu">
-            {onlyReview
-              ? 'Reports where AI failed, rejected the photo, or flagged low confidence'
-              : t('reportsSub')}
-          </div>
+              {onlyReview
+                ? 'Reports where AI failed, rejected the photo, or flagged low confidence'
+                : !isAdmin && scope === 'mine'
+                  ? 'Your submitted crop pest reports'
+                  : !isAdmin
+                    ? 'Shared activity log — reports submitted by field scouts'
+                    : t('reportsSub')}
+            </div>
         </div>
       </div>
 
@@ -672,9 +676,32 @@ function ReportsPage({ user, onlyReview = false }) {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={9} className="mu" style={{ textAlign: 'center', padding: 28 }}>Loading reports...</td></tr>
+                <tr>
+                  <td colSpan={9} className="mu" style={{ textAlign: 'center', padding: 28 }}>
+                    Loading reports...
+                  </td>
+                </tr>
               ) : paginated.length === 0 ? (
-                <tr><td colSpan={9} className="mu" style={{ textAlign: 'center', padding: 28 }}>No reports found.</td></tr>
+                <tr>
+                  <td colSpan={9} style={{ textAlign: 'center', padding: 32 }}>
+                    <div className="mu" style={{ marginBottom: 10 }}>
+                      {q || from || fieldId || crop !== 'All crops' || severity || status
+                        ? 'No reports match your current filters.'
+                        : scope === 'mine'
+                          ? 'You haven’t submitted any reports yet.'
+                          : 'No reports found.'}
+                    </div>
+                    {q || from || fieldId || crop !== 'All crops' || severity || status ? (
+                      <button type="button" className="btn s" onClick={handleReset}>
+                        Clear filters
+                      </button>
+                    ) : (
+                      <Link className="btn" to="/report/new">
+                        ＋ Submit a report
+                      </Link>
+                    )}
+                  </td>
+                </tr>
               ) : (
                 paginated.map((r) => (
                   <tr key={r.id} className="k" onClick={() => navigate(`/report/${r.id}`)}>
@@ -1113,8 +1140,25 @@ function ReportDetailPage({ user, showToast }) {
                 </select>
               </label>
               <label style={{ marginTop: 12 }}>
-                Notes
-                <textarea rows={3} maxLength={500} value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>Field notes (optional)</span>
+                  <span
+                    className="sm mu"
+                    style={{
+                      fontSize: 12,
+                      color: (editNotes || '').length >= 480 ? 'var(--d, #dc2626)' : undefined,
+                    }}
+                  >
+                    {(editNotes || '').length} / 500
+                  </span>
+                </div>
+                <textarea
+                  rows={4}
+                  maxLength={500}
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  placeholder="Describe leaf damage, distribution across rows, or recent weather..."
+                />
               </label>
               <button className="btn" type="submit" disabled={savingEdit} style={{ marginTop: 12 }}>
                 {savingEdit ? 'Saving...' : 'Save changes'}
@@ -2362,6 +2406,18 @@ function SettingsPage({ showToast }) {
   window.addEventListener('click', close)
   return () => window.removeEventListener('click', close)
 }, [openMenuId])
+
+useEffect(() => {
+  if (!createOpen && !resetTarget) return
+  const onKey = (e) => {
+    if (e.key === 'Escape') {
+      setCreateOpen(false)
+      setResetTarget(null)
+    }
+  }
+  window.addEventListener('keydown', onKey)
+  return () => window.removeEventListener('keydown', onKey)
+}, [createOpen, resetTarget])
 
   async function handleSave() {
     setSaving(true)

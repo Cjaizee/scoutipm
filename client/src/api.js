@@ -18,6 +18,15 @@ export async function apiFetch(path, options = {}) {
   }
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, cache: 'no-store', headers })
+
+  if (res.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/register')) {
+    setToken('')
+    if (window.location.pathname !== '/login') {
+      window.location.href = '/login'
+    }
+    throw new Error('Session expired. Please log in again.')
+  }
+
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     throw new Error(data?.error?.message || `Request failed (${res.status})`)
