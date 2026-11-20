@@ -139,7 +139,7 @@ router.get('/', requireAuth, privateResponse, async (req, res, next) => {
       ]
     }
 
-    // Exclude admin reports for regular scouts, and filter to own reports if scope === 'mine'
+    // My reports is scoped to the authenticated scout.
     if (req.user.role !== 'ADMIN' && scope === 'mine') {
       where.scoutId = req.user.id
     }
@@ -173,7 +173,7 @@ router.get('/:id', requireAuth, privateResponse, async (req, res, next) => {
   }
 })
 
-// POST /api/reports — Upload photo to Supabase, save Report, run Gemini + Pinecone RAG
+// POST /api/reports
 router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (req, res, next) => {
   let clientRequestId
   let uploadedPath
@@ -258,7 +258,7 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
   }
 })
 
-// POST /api/reports/:id/retry — Re-run AI diagnosis on an existing report
+// POST /api/reports/:id/retry
 router.post(
   '/:id/retry',
   requireAuth,

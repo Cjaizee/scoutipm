@@ -17,7 +17,6 @@ export default function OfflineReports({ user }) {
     }
     refresh()
     sync()
-    // Prepare field selection for later use without a connection.
     availableFields(user.id).catch(() => {})
     const timer = setInterval(sync, 20000)
     window.addEventListener('online', sync)
