@@ -1267,7 +1267,7 @@ function NewReportPage({ user, showToast }) {
             AI Recommendation Language
             <select value={diagLang} onChange={(e) => setDiagLang(e.target.value)}>
               <option value="en">English</option>
-              <option value="tl">Tagalog / Filipino (Simple &amp; conversational)</option>
+              <option value="tl">Tagalog / Filipino</option>
             </select>
           </label>
 
