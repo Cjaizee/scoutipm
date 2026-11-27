@@ -1452,7 +1452,7 @@ function ReportDetailPage({ user, showToast }) {
   const confPct = diag?.confidence != null ? Math.round(diag.confidence * 100) : 0
   const rawOut = diag?.rawResponse?.modelOutput || {}
   const canModify = user.role === 'ADMIN' || report.scoutId === user.id
-  const ipmSteps = formatIpmSteps(diag?.recommendedAction, lang)
+  const ipmSteps = formatIpmSteps(diag?.recommendedAction, diag?.rawResponse?.lang || lang)
   const shortCode = `R-${report.id.slice(0, 4).toUpperCase()}`
 
   return (
