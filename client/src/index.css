@@ -1272,23 +1272,23 @@ tr.k:hover {
 }
 
 @media (max-width: 640px) {
-
-  /* Gawing 2x2 grid ang 4 KPI cards sa mobile imbes na 1 column */
-  .g4.mobile-kpi-grid {
+  .g4.mobile-kpi-grid,
+  .g3.mobile-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 
-  .g4.mobile-kpi-grid .card {
+  .g4.mobile-kpi-grid .card,
+  .g3.mobile-kpi-grid .card {
     padding: 12px 14px;
   }
 
-  .g4.mobile-kpi-grid .kpi {
+  .g4.mobile-kpi-grid .kpi,
+  .g3.mobile-kpi-grid .kpi {
     font-size: 22px;
     margin-top: 6px;
   }
 
-  /* Mas compact na chart height sa mobile */
   .mobile-chart-box {
     height: 140px !important;
   }

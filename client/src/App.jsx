@@ -379,7 +379,7 @@ function Shell({ user, onLogout, toastMsg, children, title, theme, onToggleTheme
             >
               {theme === 'dark' ? <IconSun width={15} height={15} /> : <IconMoon width={15} height={15} />}
             </button>
-            <Link to="/report/new" className="btn" style={{ padding: '6px 12px', fontSize: 12 }}>
+            <Link to="/report/new" className="btn mobile-hide-cta" style={{ padding: '6px 12px', fontSize: 12 }}>
               <IconPlus width={14} height={14} /> {t('newReport')}
             </Link>
           </div>
@@ -2216,7 +2216,7 @@ function DashboardPage({ user }) {
               </span>
             )}
           </div>
-          <div style={{ height: 170 }}>
+          <div className="mobile-chart-box" style={{ height: 170 }}>
             {overTimeData.length === 0 ? (
               <div className="mu sm" style={{ paddingTop: 60, textAlign: 'center' }}>No timeline data yet</div>
             ) : (
@@ -2241,7 +2241,7 @@ function DashboardPage({ user }) {
 
         <div className="card">
           <h3 style={{ marginBottom: 12 }}>{t('reportsByPest')}</h3>
-          <div style={{ height: 170 }}>
+          <div className="mobile-chart-box" style={{ height: 170 }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={byPestData} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
                 <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--mu)' }} axisLine={false} tickLine={false} />
@@ -2258,7 +2258,7 @@ function DashboardPage({ user }) {
           {cropCounts.length === 0 ? (
             <div className="mu sm" style={{ paddingTop: 60, textAlign: 'center' }}>No crop reports yet</div>
           ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, height: 170 }}>
+            <div className="mobile-chart-box" style={{ display: 'flex', alignItems: 'center', gap: 12, height: 170 }}>
               <div style={{ width: '52%', height: '100%' }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
@@ -2294,7 +2294,7 @@ function DashboardPage({ user }) {
 
       {isAdmin ? (
         <div className="g split-detail" style={{ marginBottom: 20 }}>
-          <div className="g g3">
+          <div className="g g3 mobile-kpi-grid">
             <div className="card card-hover">
               <div className="kpi-head">
                 <span className="cap mu">{t('totalReports')}</span>
@@ -2400,7 +2400,7 @@ function DashboardPage({ user }) {
           </div>
         </div>
       ) : (
-        <div className="g g4" style={{ marginBottom: 20 }}>
+        <div className="g g4 mobile-kpi-grid" style={{ marginBottom: 20 }}>
           <div className="card card-hover">
             <div className="kpi-head">
               <span className="cap mu">{t('totalReports')}</span>
