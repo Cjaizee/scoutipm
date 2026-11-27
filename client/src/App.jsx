@@ -372,6 +372,24 @@ function Shell({ user, onLogout, toastMsg, children, title, theme, onToggleTheme
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div className="lang-switch" role="group" aria-label="Language" style={{ padding: 3 }}>
+              <button
+                type="button"
+                className={`lang-pill ${lang === 'en' ? 'active' : ''}`}
+                onClick={() => setLang('en')}
+                style={{ padding: '3px 8px', fontSize: 11 }}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                className={`lang-pill ${lang === 'tl' ? 'active' : ''}`}
+                onClick={() => setLang('tl')}
+                style={{ padding: '3px 8px', fontSize: 11 }}
+              >
+                TL
+              </button>
+            </div>
             <button
               type="button"
               className="theme-btn"
@@ -408,10 +426,17 @@ function Shell({ user, onLogout, toastMsg, children, title, theme, onToggleTheme
           <IconFields />
           <span>{t('fields')}</span>
         </Link>
-        <Link className={location.pathname === '/profile' ? 'on' : ''} to="/profile">
-          <IconProfile />
-          <span>{t('profile')}</span>
-        </Link>
+        {isAdmin ? (
+          <Link className={location.pathname === '/review' ? 'on' : ''} to="/review">
+            <IconReview />
+            <span>{t('aiReview')}</span>
+          </Link>
+        ) : (
+          <Link className={location.pathname === '/profile' ? 'on' : ''} to="/profile">
+            <IconProfile />
+            <span>{t('profile')}</span>
+          </Link>
+        )}
       </nav>
 
       {toastMsg && (

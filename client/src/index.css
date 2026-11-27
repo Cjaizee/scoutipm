@@ -1244,12 +1244,6 @@ tr.k:hover {
   font-weight: 500;
 }
 
-.lg {
-  max-width: 420px;
-  margin: 64px auto;
-  padding: 0 16px;
-}
-
 #toast {
   position: fixed;
   right: 20px;

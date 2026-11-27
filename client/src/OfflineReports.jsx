@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { listQueuedReports, syncReports } from './offlineReports.js'
+import { localReports, saveLocalReport, syncReports } from './offlineReports.js'
 import { useLang } from './i18n.jsx'
 
 const CAT_KEYS = {
@@ -18,23 +18,31 @@ const CAT_KEYS = {
 export default function OfflineReports({ user }) {
   const { t } = useLang()
   const [online, setOnline] = useState(navigator.onLine)
-  const [queue, setQueue] = useState([])
+  const [items, setItems] = useState([])
   const [syncing, setSyncing] = useState(false)
 
   async function refresh() {
-    setQueue(await listQueuedReports(user.id))
+    setItems(await localReports(user.id))
   }
 
   async function runSync() {
     if (!navigator.onLine) return
     setSyncing(true)
     try {
-      const done = await syncReports(user.id)
+      await syncReports(user.id)
       await refresh()
-      if (done.length) window.dispatchEvent(new CustomEvent('offline-report-synced'))
     } finally {
       setSyncing(false)
     }
+  }
+
+  async function retryItem(report) {
+    await saveLocalReport({
+      ...report,
+      status: 'pending',
+      message: 'Saved on this device. Waiting to sync.',
+    })
+    await runSync()
   }
 
   useEffect(() => {
@@ -47,13 +55,15 @@ export default function OfflineReports({ user }) {
     const onOffline = () => setOnline(false)
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
-    window.addEventListener('offline-report-queued', refresh)
+    window.addEventListener('offline-reports-changed', refresh)
     return () => {
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOffline)
-      window.removeEventListener('offline-report-queued', refresh)
+      window.removeEventListener('offline-reports-changed', refresh)
     }
   }, [user.id])
+
+  const unsynced = items.filter((r) => r.status !== 'synced')
 
   return (
     <div style={{ marginBottom: 14 }}>
@@ -70,9 +80,9 @@ export default function OfflineReports({ user }) {
       >
         <span>
           {online ? t('onlineBanner') : t('offlineBanner')}
-          {queue.length > 0 && ` (${queue.length} ${t('waitingToSync')})`}
+          {unsynced.length > 0 && ` (${unsynced.length} ${t('waitingToSync')})`}
         </span>
-        {online && queue.length > 0 && (
+        {online && unsynced.length > 0 && (
           <button
             type="button"
             className="btn s"
@@ -85,9 +95,9 @@ export default function OfflineReports({ user }) {
         )}
       </div>
 
-      {queue.length > 0 && (
+      {unsynced.length > 0 && (
         <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0 0', display: 'grid', gap: 6 }}>
-          {queue.map((item) => (
+          {unsynced.map((item) => (
             <li
               key={item.id}
               className="card"
@@ -101,14 +111,16 @@ export default function OfflineReports({ user }) {
             >
               <span className="sm">
                 <b>{item.fieldName || 'Field'}</b> · {t(CAT_KEYS[item.pestCategory]) || item.pestCategory} · {t('savedOnDevice')}
-                {item.lastError && <span style={{ color: 'var(--hi)' }}> · {item.lastError}</span>}
+                {item.status === 'failed' && item.message && (
+                  <span style={{ color: 'var(--hi)' }}> · {item.message}</span>
+                )}
               </span>
               {online && (
                 <button
                   type="button"
                   className="btn s"
-                  onClick={runSync}
-                  disabled={syncing}
+                  onClick={() => retryItem(item)}
+                  disabled={syncing || item.status === 'syncing'}
                   style={{ padding: '4px 10px', fontSize: 12 }}
                 >
                   {t('retry')}
