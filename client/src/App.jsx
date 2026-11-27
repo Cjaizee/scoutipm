@@ -88,14 +88,15 @@ async function compressImage(file) {
 }
 
 function StatusBadge({ diagnosis }) {
+  const { t } = useLang()
   const status = diagnosis?.status || 'PENDING'
   const map = {
-    COMPLETED: ['Done', ''],
-    PENDING: ['Analyzing', 'inf'],
-    FAILED: ['Failed', 'hi'],
-    REJECTED: ['Not relevant', 'mo'],
+    COMPLETED: [t('statusDone'), ''],
+    PENDING: [t('statusAnalyzing'), 'inf'],
+    FAILED: [t('statusFailed'), 'hi'],
+    REJECTED: [t('statusRejected'), 'mo'],
   }
-  const [label, cls] = map[status] || ['Pending', 'inf']
+  const [label, cls] = map[status] || [t('statusPending'), 'inf']
   return (
     <span className={`b ${cls}`}>
       <i />
@@ -105,11 +106,12 @@ function StatusBadge({ diagnosis }) {
 }
 
 function SeverityBadge({ n }) {
+  const { t } = useLang()
   const cls = n === 5 ? 'crit' : n === 4 ? 'hi' : n === 3 ? 'mo' : ''
   return (
     <span className={`b ${cls}`}>
       <i />
-      {n} · {SV[n]}
+      {n} · {t(`sev${n}`)}
     </span>
   )
 }
@@ -1084,6 +1086,19 @@ function ReportsPage({ user, onlyReview = false }) {
       )}
     </>
   )
+}
+
+const CAT_KEYS = {
+  Insect: 'catInsect',
+  Disease: 'catDisease',
+  Weed: 'catWeed',
+  'Nutrient deficiency': 'catNutrient',
+  Other: 'catOther',
+  INSECT: 'catInsect',
+  DISEASE: 'catDisease',
+  WEED: 'catWeed',
+  NUTRIENT_DEFICIENCY: 'catNutrient',
+  OTHER: 'catOther',
 }
 
 function NewReportPage({ user, showToast }) {

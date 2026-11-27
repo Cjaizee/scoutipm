@@ -1,68 +1,123 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { availableFields, syncReports, localReports, saveLocalReport } from './offlineReports.js'
+import { listQueuedReports, syncReports } from './offlineReports.js'
+import { useLang } from './i18n.jsx'
+
+const CAT_KEYS = {
+  Insect: 'catInsect',
+  Disease: 'catDisease',
+  Weed: 'catWeed',
+  'Nutrient deficiency': 'catNutrient',
+  Other: 'catOther',
+  INSECT: 'catInsect',
+  DISEASE: 'catDisease',
+  WEED: 'catWeed',
+  NUTRIENT_DEFICIENCY: 'catNutrient',
+  OTHER: 'catOther',
+}
 
 export default function OfflineReports({ user }) {
+  const { t } = useLang()
   const [online, setOnline] = useState(navigator.onLine)
-  const [reports, setReports] = useState([])
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let alive = true
-    const refresh = () => localReports(user.id).then(rows => {
-      if (alive) { setReports(rows); setError('') }
-    }).catch(() => { if (alive) setError('Device storage is unavailable. Offline saving cannot be used.') })
-    const sync = () => {
-      setOnline(navigator.onLine)
-      return syncReports(user.id).then(refresh).catch(err => { if (alive) setError(err.message) })
+  const [queue, setQueue] = useState([])
+  const [syncing, setSyncing] = useState(false)
+
+  async function refresh() {
+    setQueue(await listQueuedReports(user.id))
+  }
+
+  async function runSync() {
+    if (!navigator.onLine) return
+    setSyncing(true)
+    try {
+      const done = await syncReports(user.id)
+      await refresh()
+      if (done.length) window.dispatchEvent(new CustomEvent('offline-report-synced'))
+    } finally {
+      setSyncing(false)
     }
+  }
+
+  useEffect(() => {
     refresh()
-    sync()
-    availableFields(user.id).catch(() => {})
-    const timer = setInterval(sync, 20000)
-    window.addEventListener('online', sync)
-    window.addEventListener('offline', sync)
-    window.addEventListener('offline-reports-changed', refresh)
+    runSync()
+    const onOnline = () => {
+      setOnline(true)
+      runSync()
+    }
+    const onOffline = () => setOnline(false)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    window.addEventListener('offline-report-queued', refresh)
     return () => {
-      alive = false
-      clearInterval(timer)
-      window.removeEventListener('online', sync)
-      window.removeEventListener('offline', sync)
-      window.removeEventListener('offline-reports-changed', refresh)
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+      window.removeEventListener('offline-report-queued', refresh)
     }
   }, [user.id])
 
-  async function retry(report) {
-    try {
-      await saveLocalReport({ ...report, status: 'pending', message: 'Waiting to retry.' })
-      await syncReports(user.id)
-    } catch (err) { setError(err.message) }
-  }
-
-  const pending = reports.filter(report => report.status !== 'synced')
-  if (online && reports.length === 0 && !error) return null
   return (
-    <section className="card" aria-label="Offline report sync" style={{ marginBottom: 18 }}>
-      <div role="status" aria-live="polite">
-        <strong>{online ? 'Online' : 'Offline — you can save reports on this device'}</strong>
-        {' · '}{pending.length} report(s) waiting to sync
+    <div style={{ marginBottom: 14 }}>
+      <div
+        className={`al ${online ? '' : 'w'}`}
+        role="status"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+          flexWrap: 'wrap',
+        }}
+      >
+        <span>
+          {online ? t('onlineBanner') : t('offlineBanner')}
+          {queue.length > 0 && ` (${queue.length} ${t('waitingToSync')})`}
+        </span>
+        {online && queue.length > 0 && (
+          <button
+            type="button"
+            className="btn s"
+            onClick={runSync}
+            disabled={syncing}
+            style={{ padding: '5px 11px', fontSize: 12 }}
+          >
+            {syncing ? t('syncingBtn') : t('syncNow')}
+          </button>
+        )}
       </div>
-      {!online && <p className="mu">Keep this app open. Reports upload automatically when the connection returns; AI diagnosis runs online. Refreshing or reopening offline is not supported.</p>}
-      {error && <p role="alert">{error}</p>}
-      {reports.length > 0 && (
-        <details>
-          <summary>Reports saved on this device ({reports.length})</summary>
-          <ul>
-            {reports.map(report => (
-              <li key={report.id} style={{ margin: '12px 0' }}>
-                <strong>{report.fieldName || 'Field report'}</strong> · {new Date(report.createdAt).toLocaleString()}
-                <div>{report.status === 'syncing' ? 'Syncing' : report.status === 'synced' ? 'Synced' : 'Pending'} — {report.message}</div>
-                {report.serverId && <Link to={`/report/${report.serverId}`}>View report / AI result</Link>}
-                {report.status === 'failed' && <button type="button" className="btn s" disabled={!online} onClick={() => retry(report)}>Retry sync</button>}
-              </li>
-            ))}
-          </ul>
-        </details>
+
+      {queue.length > 0 && (
+        <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0 0', display: 'grid', gap: 6 }}>
+          {queue.map((item) => (
+            <li
+              key={item.id}
+              className="card"
+              style={{
+                padding: '9px 12px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <span className="sm">
+                <b>{item.fieldName || 'Field'}</b> · {t(CAT_KEYS[item.pestCategory]) || item.pestCategory} · {t('savedOnDevice')}
+                {item.lastError && <span style={{ color: 'var(--hi)' }}> · {item.lastError}</span>}
+              </span>
+              {online && (
+                <button
+                  type="button"
+                  className="btn s"
+                  onClick={runSync}
+                  disabled={syncing}
+                  style={{ padding: '4px 10px', fontSize: 12 }}
+                >
+                  {t('retry')}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
-    </section>
+    </div>
   )
 }
