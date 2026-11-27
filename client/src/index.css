@@ -85,9 +85,25 @@
   border-color: #7f1d1d;
 }
 
+.reports-map-box {
+  flex: 1;
+  min-height: 200px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #dce8e1 0%, #e9f1ec 50%, #d4e3da 100%);
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+[data-theme="dark"] .reports-map-box {
+  background: linear-gradient(135deg, #13261e 0%, #193127 50%, #102019 100%);
+}
+
 [data-theme="dark"] .btn.d:hover:not(:disabled) {
   background: #571d20;
 }
+
+
 
 * {
   box-sizing: border-box;

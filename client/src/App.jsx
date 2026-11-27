@@ -2231,7 +2231,16 @@ function DashboardPage({ user }) {
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
                   <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--mu)' }} axisLine={false} tickLine={false} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--mu)' }} axisLine={false} tickLine={false} />
-                  <Tooltip />
+                  <Tooltip
+                    contentStyle={{
+                      background: 'var(--surface)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--tx)',
+                      borderRadius: 10,
+                    }}
+                    itemStyle={{ color: 'var(--tx)' }}
+                    labelStyle={{ color: 'var(--mu)', fontWeight: 600 }}
+                  />
                   <Area type="monotone" dataKey="count" stroke="#2e8b66" strokeWidth={2.2} fill="url(#scoutArea)" />
                 </AreaChart>
               </ResponsiveContainer>
@@ -2246,7 +2255,17 @@ function DashboardPage({ user }) {
               <BarChart data={byPestData} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
                 <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--mu)' }} axisLine={false} tickLine={false} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--mu)' }} axisLine={false} tickLine={false} />
-                <Tooltip cursor={{ fill: 'var(--surface-alt)' }} />
+                <Tooltip
+                  cursor={{ fill: 'var(--surface-alt)' }}
+                  contentStyle={{
+                    background: 'var(--surface)',
+                    borderColor: 'var(--border)',
+                    color: 'var(--tx)',
+                    borderRadius: 10,
+                  }}
+                  itemStyle={{ color: 'var(--tx)' }}
+                  labelStyle={{ color: 'var(--mu)', fontWeight: 600 }}
+                />
                 <Bar dataKey="count" fill="#2e8b66" radius={[6, 6, 6, 6]} maxBarSize={32} />
               </BarChart>
             </ResponsiveContainer>
@@ -2274,7 +2293,15 @@ function DashboardPage({ user }) {
                         <Cell key={entry.name} fill={entry.color} />
                       ))}
                     </Pie>
-                    <Tooltip />
+                    <Tooltip
+                      contentStyle={{
+                        background: 'var(--surface)',
+                        borderColor: 'var(--border)',
+                        color: 'var(--tx)',
+                        borderRadius: 10,
+                      }}
+                      itemStyle={{ color: 'var(--tx)' }}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
@@ -2359,17 +2386,7 @@ function DashboardPage({ user }) {
                 <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#dc2626', marginRight: 4 }} />High</span>
               </div>
             </div>
-            <div
-              style={{
-                flex: 1,
-                minHeight: 200,
-                borderRadius: 12,
-                background: 'linear-gradient(135deg, #dce8e1 0%, #e9f1ec 50%, #d4e3da 100%)',
-                position: 'relative',
-                overflow: 'hidden',
-                border: '1px solid var(--border)',
-              }}
-            >
+            <div className="reports-map-box">
               {fieldMarkers.map((m) => {
                 const dotColor = m.severity >= 4 ? '#dc2626' : m.severity === 3 ? '#eab308' : '#1e6b47'
                 const size = m.severity >= 4 ? 14 : 10
@@ -2392,7 +2409,7 @@ function DashboardPage({ user }) {
                 )
               })}
               {fieldMarkers.length === 0 && (
-                <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#475c52', fontSize: 13 }}>
+                <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mu)', fontSize: 13 }}>
                   No field locations plotted yet
                 </div>
               )}
