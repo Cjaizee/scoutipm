@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, Link, useNavigate, useParams, useLocation } fr
 import { apiFetch, getToken, setToken } from './api.js'
 import ReportPhoto from './ReportPhoto.jsx'
 import OfflineReports from './OfflineReports.jsx'
+import ReportsMap from './components/ReportsMap.jsx'
 import { availableFields, queueReport, syncReports } from './offlineReports.js'
 import { LangProvider, useLang } from './i18n.jsx'
 import {
@@ -678,7 +679,7 @@ function formatIpmSteps(text, lang = 'en') {
 }
 
 function ReportsPage({ user, onlyReview = false }) {
-  const { t } = useLang()
+  const { lang, t } = useLang()
   const isAdmin = user?.role === 'ADMIN'
   const [reports, setReports] = useState([])
   const [fields, setFields] = useState([])
@@ -1134,6 +1135,7 @@ function NewReportPage({ user, showToast }) {
   const [fieldId, setFieldId] = useState('')
   const [pestCategory, setPestCategory] = useState('Insect')
   const [severity, setSeverity] = useState(3)
+  const [showSevGuide, setShowSevGuide] = useState(false)
   const [notes, setNotes] = useState('')
   const [coords, setCoords] = useState({ latitude: '', longitude: '' })
   const [photo, setPhoto] = useState(null)
@@ -1324,8 +1326,18 @@ function NewReportPage({ user, showToast }) {
             </div>
           </div>
 
-          <div style={{ marginTop: 16 }}>
-            <label>Severity * (1 = low, 5 = critical)</label>
+<div style={{ marginTop: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <label style={{ margin: 0 }}>{t('severityLabel')}</label>
+              <button
+                type="button"
+                onClick={() => setShowSevGuide((v) => !v)}
+                style={{ border: 0, background: 'none', color: 'var(--f)', fontSize: 12, fontWeight: 600, cursor: 'pointer', padding: 0 }}
+              >
+                {showSevGuide ? t('sevHideGuide') : t('sevViewGuide')}
+              </button>
+            </div>
+
             <div className="sev-grid" style={{ marginTop: 6 }}>
               {[1, 2, 3, 4, 5].map((n) => {
                 const active = severity === n
@@ -1348,11 +1360,82 @@ function NewReportPage({ user, showToast }) {
                     }}
                   >
                     <div style={{ fontWeight: 700, fontSize: 15 }}>{n}</div>
-                    <div style={{ fontSize: 11, color: active ? activeColor : 'var(--mu)' }}>{SV[n]}</div>
+                    <div style={{ fontSize: 11, color: active ? activeColor : 'var(--mu)' }}>{t(`sev${n}`)}</div>
                   </button>
                 )
               })}
             </div>
+
+            {/* Live basis callout for the selected severity level */}
+            <div
+              style={{
+                marginTop: 8,
+                padding: '10px 12px',
+                borderRadius: 10,
+                background: 'var(--surface-alt)',
+                border: '1px solid var(--border)',
+                fontSize: 12,
+                lineHeight: 1.45,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 2 }}>
+                <b style={{ color: 'var(--tx)' }}>
+                  Level {severity} ({t(`sev${severity}`)}) · {t(`sev${severity}Range`)}
+                </b>
+                <span className="mu" style={{ fontSize: 11 }}>{t('sevBasisTitle')}</span>
+              </div>
+              <div className="mu">{t(`sev${severity}Desc`)}</div>
+            </div>
+
+{/* Optional full 1–5 reference guide (mobile-friendly stacked rows) */}
+            {showSevGuide && (
+              <div
+                style={{
+                  marginTop: 8,
+                  padding: '8px',
+                  borderRadius: 10,
+                  background: 'var(--surface)',
+                  border: '1px solid var(--border-strong)',
+                  fontSize: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                {[1, 2, 3, 4, 5].map((n) => {
+                  const selected = severity === n
+                  const levelColor = n >= 4 ? 'var(--hi)' : n === 3 ? 'var(--mo)' : 'var(--f)'
+                  return (
+                    <div
+                      key={n}
+                      onClick={() => setSeverity(n)}
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        cursor: 'pointer',
+                        background: selected ? 'var(--tint)' : 'var(--surface-alt)',
+                        border: selected ? `1px solid ${levelColor}` : '1px solid transparent',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <b style={{ color: levelColor }}>
+                          {n} · {t(`sev${n}`)}
+                        </b>
+                        <span style={{ fontWeight: 600, fontSize: 11, color: 'var(--tx)' }}>
+                          {t(`sev${n}Range`)}
+                        </span>
+                      </div>
+                      <div className="mu" style={{ lineHeight: 1.4, overflowWrap: 'anywhere' }}>
+                        {t(`sev${n}Desc`)}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
 
           <label style={{ marginTop: 16 }}>
@@ -1408,7 +1491,7 @@ function NewReportPage({ user, showToast }) {
 
 function ReportDetailPage({ user, showToast }) {
   const { id } = useParams()
-  const { lang } = useLang()
+  const { lang, t } = useLang()
   const [report, setReport] = useState(null)
   const [retrying, setRetrying] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -1527,6 +1610,7 @@ function ReportDetailPage({ user, showToast }) {
 
       <div className="split-detail">
         <div className="card">
+          
           {report.photoUrl && (
             <ReportPhoto
               src={report.photoUrl}
@@ -1577,8 +1661,13 @@ function ReportDetailPage({ user, showToast }) {
                 <b>{CAT_LABEL[report.pestCategory] || report.pestCategory}</b>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <span className="mu">Severity</span>
-                <SeverityBadge n={report.severity} />
+                <span className="mu">{t('severity')}</span>
+                <div style={{ textAlign: 'right' }}>
+                  <SeverityBadge n={report.severity} />
+                  <div className="sm mu" style={{ fontSize: 11, marginTop: 3 }}>
+                    {t(`sev${report.severity}Range`)}
+                  </div>
+                </div>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <span className="mu">Scout</span>
@@ -2202,21 +2291,6 @@ function DashboardPage({ user }) {
 
   const highCases = reports.filter((r) => r.severity >= 4).slice(0, 6)
 
-  const fieldMarkers = Array.from(
-    new Map(
-      reports.map((r, idx) => [
-        r.fieldId || r.id,
-        {
-          id: r.fieldId || r.id,
-          name: r.field?.name || 'Field',
-          location: r.field?.location || '',
-          severity: r.severity,
-          x: 20 + ((idx * 23) % 62),
-          y: 22 + ((idx * 31) % 56),
-        },
-      ])
-    ).values()
-  )
 
   return (
     <>
@@ -2427,34 +2501,7 @@ function DashboardPage({ user }) {
                 <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#dc2626', marginRight: 4 }} />High</span>
               </div>
             </div>
-            <div className="reports-map-box">
-              {fieldMarkers.map((m) => {
-                const dotColor = m.severity >= 4 ? '#dc2626' : m.severity === 3 ? '#eab308' : '#1e6b47'
-                const size = m.severity >= 4 ? 14 : 10
-                return (
-                  <div
-                    key={m.id}
-                    title={`${m.name}${m.location ? ` (${m.location})` : ''} · Severity ${m.severity}`}
-                    style={{
-                      position: 'absolute',
-                      left: `${m.x}%`,
-                      top: `${m.y}%`,
-                      width: size,
-                      height: size,
-                      borderRadius: '50%',
-                      background: dotColor,
-                      border: '2px solid #fff',
-                      boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
-                    }}
-                  />
-                )
-              })}
-              {fieldMarkers.length === 0 && (
-                <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mu)', fontSize: 13 }}>
-                  No field locations plotted yet
-                </div>
-              )}
-            </div>
+            <ReportsMap reports={reports} />
           </div>
         </div>
       ) : (
@@ -3036,7 +3083,7 @@ function UsersPage({ currentUser, showToast }) {
 }
 
 function SettingsPage({ showToast }) {
-  const { setLang } = useLang()
+  const { t, setLang } = useLang()
   const [saved, setSaved] = useState(null)
   const [form, setForm] = useState({
     lowConfidenceThreshold: 60,
@@ -3210,7 +3257,7 @@ function SettingsPage({ showToast }) {
             })}
           </div>
           <div className="al d" style={{ marginTop: 14 }}>
-            ● Alerts fire for severity {form.severityAlertLevel} ({SV[form.severityAlertLevel]}) and above.
+            ● Alerts fire for severity {form.severityAlertLevel} ({SV[form.severityAlertLevel]} — {t(`sev${form.severityAlertLevel}Range`)}) and above.
           </div>
         </div>
 
