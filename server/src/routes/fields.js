@@ -7,6 +7,20 @@ import { AppError } from '../middleware/errorHandler.js'
 
 const router = Router()
 
+const fieldInclude = (user) => ({
+  createdBy: { select: { id: true, name: true } },
+  _count: {
+    select: {
+      reports: {
+        where: {
+          ...reportVisibilityWhere(user),
+          diagnosis: { isNot: { status: 'REJECTED' } },
+        },
+      },
+    },
+  },
+})
+
 const fieldSchema = z.object({
   name: z.string().trim().min(2, 'Field name is required').max(120),
   crop: z.string().trim().min(2, 'Crop is required').max(60),
@@ -17,10 +31,7 @@ router.get('/', requireAuth, privateResponse, async (req, res, next) => {
   try {
     const fields = await prisma.field.findMany({
       orderBy: { createdAt: 'desc' },
-      include: {
-        createdBy: { select: { id: true, name: true } },
-        _count: { select: { reports: { where: reportVisibilityWhere(req.user) } } },
-      },
+      include: fieldInclude(req.user),
     })
     res.json({ fields })
   } catch (err) {
@@ -38,10 +49,7 @@ router.post('/', requireAuth, async (req, res, next) => {
         location: data.location || null,
         createdById: req.user.id,
       },
-      include: {
-        createdBy: { select: { id: true, name: true } },
-        _count: { select: { reports: { where: reportVisibilityWhere(req.user) } } },
-      },
+      include: fieldInclude(req.user),
     })
     res.status(201).json({ field })
   } catch (err) {
@@ -55,10 +63,7 @@ router.patch('/:id', requireAuth, requireAdmin, async (req, res, next) => {
     const field = await prisma.field.update({
       where: { id: req.params.id },
       data,
-      include: {
-        createdBy: { select: { id: true, name: true } },
-        _count: { select: { reports: { where: reportVisibilityWhere(req.user) } } },
-      },
+      include: fieldInclude(req.user),
     })
     res.json({ field })
   } catch (err) {

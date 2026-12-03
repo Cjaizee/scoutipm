@@ -29,7 +29,10 @@ function summarize(reports) {
 router.get('/', requireAuth, privateResponse, async (req, res, next) => {
   try {
     const { crop, from, to } = req.query
-    const baseWhere = reportVisibilityWhere(req.user)
+    const baseWhere = {
+      ...reportVisibilityWhere(req.user),
+      diagnosis: { isNot: { status: 'REJECTED' } },
+    }
     if (crop && crop !== 'All crops') baseWhere.field = { crop: String(crop) }
     
     if (req.user.role !== 'ADMIN') {
@@ -57,6 +60,7 @@ router.get('/', requireAuth, privateResponse, async (req, res, next) => {
         }
       }
     }
+    
 
     const [reports, prevReports] = await Promise.all([
       prisma.report.findMany({
