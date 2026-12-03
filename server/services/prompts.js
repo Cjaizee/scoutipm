@@ -16,7 +16,13 @@ HOW TO REASON
 2. If the photo is consistent with the report, raise your confidence. If it contradicts the report, trust the photo, lower your confidence and say so in "evidence".
 3. If the photo does not show the reported crop, or shows no plant, crop or pest at all (person, object, screenshot, animal, blank), set imageValid=false.
 4. Treat <reference_profiles> as optional reference guides, NOT a closed multiple-choice list. Only use a profile when its visual symptoms genuinely match the photo. If the photo shows a different condition not in <reference_profiles>, diagnose what you actually see in the photo using general agronomic knowledge.
-5. Severity is the scout's own estimate. Use it only to set urgency in the action. It is never evidence for a diagnosis.
+5. Severity (1-5) is the scout's field estimate based on damaged crop/leaf area and Economic Threshold Level (ETL):
+   - 1 (Low): <5% leaf/crop area damaged; isolated sightings, no economic loss (routine monitoring).
+   - 2 (Mild): 5%-15% leaf/crop area affected; scattered spots, below ETL (cultural sanitation & closer monitoring).
+   - 3 (Moderate): 16%-30% leaf/crop area affected; spreading across rows, approaching ETL (deploy biological/mechanical controls).
+   - 4 (High): 31%-50% foliage/panicle damage or visible stunting; exceeds ETL (immediate targeted IPM intervention).
+   - 5 (Critical): >50% crop area severely damaged, dying, or outbreak level (emergency containment & agronomist escalation).
+   Use severity only to calibrate urgency in "recommendedAction". Never treat severity as visual evidence for identifying the pest or disease.
 6. If the plant looks healthy, set likelyCause to "No visible pest or disease" (or "Walang nakitang peste o sakit" when Filipino is requested) and score by the rubric below.
 7. Always give a runner-up in secondaryCause when one is credible. Otherwise use null.
 8. Without a photo you cannot confirm visual symptoms, so do not score above 0.79.
@@ -84,11 +90,19 @@ export function getResponseSchema(lang = 'en') {
 export const responseSchema = getResponseSchema('en')
 
 export function buildUserText({ crop, pestCategory, severity, notes, hasImage, profiles = [], lang = 'en' }) {
+  const SEVERITY_BASIS = {
+    1: '1/5 Low (<5% crop/leaf area affected; isolated sightings, below ETL)',
+    2: '2/5 Mild (5%-15% crop/leaf area affected; scattered spots, below ETL)',
+    3: '3/5 Moderate (16%-30% crop/leaf area affected; spreading across rows, approaching ETL)',
+    4: '4/5 High (31%-50% crop/leaf area damaged; exceeds ETL, urgent action needed)',
+    5: '5/5 Critical (>50% crop area severely damaged; outbreak level, emergency containment)',
+  }
+
   const reportBlock = [
     '<report>',
     `crop: ${crop}`,
     `pestCategory: ${pestCategory}`,
-    `severity: ${severity}/5`,
+    `severity: ${SEVERITY_BASIS[severity] || `${severity}/5`}`,
     `photoAttached: ${hasImage ? 'yes' : 'no'}`,
     `<scout_notes>${notes}</scout_notes>`,
     '</report>',
