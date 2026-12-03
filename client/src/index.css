@@ -787,6 +787,17 @@ main {
   pointer-events: none;
 }
 
+.auth-hero-content {
+  width: 100%;
+  max-width: 580px;
+  align-self: center;
+  text-align: left;
+}
+
+.auth-hero-content h1 {
+  text-wrap: balance;
+}
+
 .auth-feature {
   display: flex;
   align-items: flex-start;

@@ -532,7 +532,7 @@ function LoginPage({ onAuth, showToast }) {
           <span style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em' }}>ScoutIPM</span>
         </div>
 
-        <div style={{ maxWidth: 460 }}>
+        <div className="auth-hero-content">
           <div style={{ display: 'inline-block', padding: '5px 12px', borderRadius: 999, background: 'rgba(255,255,255,0.14)', fontSize: 12, fontWeight: 600, marginBottom: 16 }}>
             Philippine Field Scouting &amp; IPM
           </div>
@@ -562,7 +562,7 @@ function LoginPage({ onAuth, showToast }) {
         </div>
 
         <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)' }}>
-          ScoutIPM · Rice, Corn, Tomato &amp; Banana Monitoring
+          ScoutIPM · Monitoring Rice, Corn, Tomato, Banana &amp; Other Crops
         </div>
       </div>
 
