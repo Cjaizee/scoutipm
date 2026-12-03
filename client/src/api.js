@@ -19,6 +19,7 @@ export async function apiFetch(path, options = {}) {
   }
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, cache: 'no-store', headers })
+  if (res.ok && res.headers.get('content-type')?.startsWith('image/')) return res.blob()
   const data = await res.json().catch(() => ({}))
 
   const invalidSession = res.status === 401 && data?.error?.code === 'UNAUTHORIZED'

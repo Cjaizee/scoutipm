@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Routes, Route, Navigate, Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { apiFetch, getToken, setToken } from './api.js'
+import ReportPhoto from './ReportPhoto.jsx'
 import OfflineReports from './OfflineReports.jsx'
 import { availableFields, queueReport, syncReports } from './offlineReports.js'
 import { LangProvider, useLang } from './i18n.jsx'
@@ -999,7 +1000,7 @@ function ReportsPage({ user, onlyReview = false }) {
                 paginated.map((r) => (
                   <tr key={r.id} className="k" onClick={() => navigate(`/report/${r.id}`)}>
                     <td>
-                      {r.photoUrl ? <img className="th" src={r.photoUrl} alt="" /> : <span className="th" />}
+                      {r.photoUrl ? <ReportPhoto className="th" src={r.photoUrl} alt="" /> : <span className="th" />}
                     </td>
                     <td style={{ fontWeight: 600 }}>{r.field?.name}</td>
                     <td>{r.field?.crop}</td>
@@ -1045,7 +1046,7 @@ function ReportsPage({ user, onlyReview = false }) {
           paginated.map((r) => (
             <div key={r.id} className="mobile-report-card" onClick={() => navigate(`/report/${r.id}`)}>
               {r.photoUrl ? (
-                <img src={r.photoUrl} alt="" style={{ width: 64, height: 64, borderRadius: 10, objectFit: 'cover', flexShrink: 0, background: 'var(--tint)' }} />
+                <ReportPhoto src={r.photoUrl} alt="" style={{ width: 64, height: 64, borderRadius: 10, objectFit: 'cover', flexShrink: 0, background: 'var(--tint)' }} />
               ) : (
                 <span style={{ width: 64, height: 64, borderRadius: 10, background: 'var(--tint)', flexShrink: 0 }} />
               )}
@@ -1527,7 +1528,7 @@ function ReportDetailPage({ user, showToast }) {
       <div className="split-detail">
         <div className="card">
           {report.photoUrl && (
-            <img
+            <ReportPhoto
               src={report.photoUrl}
               alt="Report"
               style={{ width: '100%', maxHeight: 340, objectFit: 'cover', borderRadius: 12, marginBottom: 16 }}
