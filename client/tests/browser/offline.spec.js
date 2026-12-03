@@ -63,7 +63,7 @@ test('open app saves offline and retries upload automatically with the same ID',
   expect((await records(page))[0].photoSize).toBeGreaterThan(0)
   expect(posts).toBe(0)
 
-  await expect(page.getByRole('region', { name: 'Offline report sync' })).toContainText('1 report(s) waiting to sync')
+  await expect(page.getByRole('status').filter({ hasText: 'waiting to sync' })).toContainText('1 waiting to sync')
   await page.screenshot({ path: 'test-results/offline-saved.png', fullPage: true })
   expect((await records(page))[0].notes).toBe('Symptoms recorded without a signal.')
   expect((await records(page))[0].photoSize).toBeGreaterThan(0)
@@ -124,7 +124,6 @@ test('another account queue stays private; rejected uploads keep their photo for
   const saved = await records(page)
   expect(saved.find(r => r.userId !== user.id).status).toBe('pending')
   expect(saved.find(r => r.userId === user.id).photoSize).toBeGreaterThan(0)
-  await page.getByText('Reports saved on this device (1)').click()
   await expect(page.getByText('Current scout report', { exact: true })).toBeVisible()
   await expect(page.getByText('Private other account report', { exact: true })).toHaveCount(0)
   await expect(page.getByText(/Needs attention: Selected field/)).toBeVisible()
