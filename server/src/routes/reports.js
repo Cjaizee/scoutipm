@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { reportVisibilityWhere, privateResponse } from '../middleware/reportVisibility.js'
+import { withReportPhoto } from '../config/reportPhotos.js'
 import multer from 'multer'
 import crypto from 'crypto'
 import { z } from 'zod'
@@ -12,6 +13,10 @@ import { diagnoseReport } from '../../services/aiService.js'
 
 const router = Router()
 const BUCKET = process.env.SUPABASE_BUCKET || 'report-photos'
+
+function sendReport(res, report) {
+  res.json({ report: withReportPhoto(report) })
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -152,7 +157,25 @@ router.get('/', requireAuth, privateResponse, async (req, res, next) => {
       orderBy: { createdAt: 'desc' },
     })
 
-    res.json({ reports })
+    res.json({ reports: reports.map(withReportPhoto) })
+  } catch (err) {
+    next(err)
+  }
+})
+
+router.get('/:id/photo', privateResponse, requireAuth, async (req, res, next) => {
+  try {
+    const report = await prisma.report.findFirst({
+      where: { AND: [{ id: req.params.id }, reportVisibilityWhere(req.user)] },
+      select: { photoPublicId: true },
+    })
+    if (!report?.photoPublicId) throw new AppError(404, 'NOT_FOUND', 'Photo not found.')
+
+    const { data, error } = await supabase.storage.from(BUCKET).download(report.photoPublicId)
+    if (error || !data || !['image/jpeg', 'image/png', 'image/webp'].includes(data.type)) {
+      throw new AppError(502, 'STORAGE_ERROR', 'Could not retrieve report photo.')
+    }
+    res.type(data.type).send(Buffer.from(await data.arrayBuffer()))
   } catch (err) {
     next(err)
   }
@@ -169,14 +192,14 @@ router.get('/:id', requireAuth, privateResponse, async (req, res, next) => {
     })
     // Same response for a missing report and one this account cannot view.
     if (!report) throw new AppError(404, 'NOT_FOUND', 'Report not found.')
-    res.json({ report })
+    sendReport(res, report)
   } catch (err) {
     next(err)
   }
 })
 
 // POST /api/reports
-router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (req, res, next) => {
+router.post('/', requireAuth, privateResponse, diagnoseLimiter, upload.single('photo'), async (req, res, next) => {
   let clientRequestId
   let uploadedPath
   try {
@@ -190,7 +213,7 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
       const existing = await prisma.report.findUnique({ where: { id: clientRequestId }, include: reportInclude })
       if (existing) {
         if (existing.scoutId !== req.user.id) throw new AppError(409, 'CONFLICT', 'This submission ID cannot be used.')
-        return res.json({ report: existing })
+        return sendReport(res, existing)
       }
     }
     const field = await prisma.field.findUnique({ where: { id: parsed.fieldId } })
@@ -203,6 +226,7 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
       .from(BUCKET)
       .upload(storagePath, req.file.buffer, {
         contentType: req.file.mimetype,
+        cacheControl: '0',
         upsert: false,
       })
 
@@ -212,8 +236,6 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
 
     uploadedPath = storagePath
 
-    const { data: publicUrlData } = supabase.storage.from(BUCKET).getPublicUrl(storagePath)
-
     const report = await prisma.report.create({
       data: {
         ...(clientRequestId ? { id: clientRequestId } : {}),
@@ -222,7 +244,7 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
         pestCategory: parsed.pestCategory,
         severity: parsed.severity,
         notes: parsed.notes || null,
-        photoUrl: publicUrlData.publicUrl,
+        photoUrl: '',
         photoPublicId: storagePath,
         latitude: parsed.latitude ?? null,
         longitude: parsed.longitude ?? null,
@@ -243,9 +265,7 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
     image: { buffer: req.file.buffer, mimeType: req.file.mimetype },
   })
 
-    res.status(201).json({
-      report: { ...report, diagnosis },
-    })
+    sendReport(res.status(201), { ...report, diagnosis })
   } catch (err) {
     // A retry racing with the original upload must return the same report.
     if (clientRequestId && err.code === 'P2002') {
@@ -254,7 +274,7 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
           where: { id: clientRequestId, scoutId: req.user.id }, include: reportInclude,
         })
         if (uploadedPath) await supabase.storage.from(BUCKET).remove([uploadedPath])
-        if (existing) return res.json({ report: existing })
+        if (existing) return sendReport(res, existing)
       } catch (lookupError) { return next(lookupError) }
     }
     next(err)
@@ -265,6 +285,7 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
 router.post(
   '/:id/retry',
   requireAuth,
+  privateResponse,
   diagnoseLimiter,
   requireOwnerOrAdmin(async (req) => {
     const r = await prisma.report.findUnique({ where: { id: req.params.id }, select: { scoutId: true } })
@@ -303,7 +324,7 @@ router.post(
         image: { buffer, mimeType: blob.type || 'image/jpeg' },
       })
 
-      res.json({ report: { ...report, diagnosis } })
+      sendReport(res, { ...report, diagnosis })
     } catch (err) {
       next(err)
     }
@@ -314,6 +335,7 @@ router.post(
 router.patch(
   '/:id',
   requireAuth,
+  privateResponse,
   requireOwnerOrAdmin(async (req) => {
     const r = await prisma.report.findUnique({ where: { id: req.params.id }, select: { scoutId: true } })
     return r?.scoutId
@@ -326,7 +348,7 @@ router.patch(
         data,
         include: reportInclude,
       })
-      res.json({ report })
+      sendReport(res, report)
     } catch (err) {
       next(err)
     }
@@ -337,6 +359,7 @@ router.patch(
 router.delete(
   '/:id',
   requireAuth,
+  privateResponse,
   requireOwnerOrAdmin(async (req) => {
     const r = await prisma.report.findUnique({ where: { id: req.params.id }, select: { scoutId: true } })
     return r?.scoutId

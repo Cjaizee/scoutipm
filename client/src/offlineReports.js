@@ -77,7 +77,7 @@ export function reportFormData(report) {
   const form = new FormData()
   form.append('clientRequestId', report.id)
   form.append('photo', report.photo, 'scout-photo.jpg')
-  for (const key of ['fieldId', 'pestCategory', 'severity', 'notes', 'latitude', 'longitude']) {
+  for (const key of ['fieldId', 'pestCategory', 'severity', 'notes', 'latitude', 'longitude', 'lang']) {
     if (report[key] !== '' && report[key] != null) form.append(key, String(report[key]))
   }
   return form

@@ -1,7 +1,8 @@
-
 export const CANARY = 'SCOUTIPM-CANARY-7f3a91c2'
 export const CONSULT_MESSAGE = 'Consult an agronomist / local DA technician.'
+export const CONSULT_MESSAGE_TL = 'Kumonsulta sa agronomist o lokal na technician ng DA.'
 export const SAFE_REFUSAL = 'Unable to provide this. Please describe only the crop problem you observed.'
+export const SAFE_REFUSAL_TL = 'Hindi maibigay ito. Ilarawan lamang ang problemang nakita sa pananim.'
 export const LOW_CONFIDENCE_THRESHOLD = 0.5
 export const NO_PHOTO_MAX_CONFIDENCE = 0.79
 
@@ -62,10 +63,14 @@ export function makeLeakDetector(staticPrompt) {
   }
 }
 
-export function normalizeDiagnosis(parsed, { hasImage, leaks }) {
+export function normalizeDiagnosis(parsed, { hasImage, leaks, lang = 'en' }) {
+  const isTl = lang === 'tl'
+  const refusal = isTl ? SAFE_REFUSAL_TL : SAFE_REFUSAL
+  const consultMsg = isTl ? CONSULT_MESSAGE_TL : CONSULT_MESSAGE
+
   const clean = (v, fallback = '') => {
     const s = collapse(stripControl(v)).slice(0, 600)
-    return leaks(s) ? SAFE_REFUSAL : s || fallback
+    return leaks(s) ? refusal : s || fallback
   }
 
   const imageValid = parsed?.imageValid === false ? false : true
@@ -82,22 +87,27 @@ export function normalizeDiagnosis(parsed, { hasImage, leaks }) {
   const isLowConfidence = !imageValid || confidence < LOW_CONFIDENCE_THRESHOLD
 
   const likelyCause = !imageValid
-    ? 'Invalid or non-crop image'
-    : clean(parsed?.likelyCause, 'Undetermined pest or disease')
+    ? (isTl ? 'Hindi valid o hindi pananim ang nasa litrato' : 'Invalid or non-crop image')
+    : clean(parsed?.likelyCause, isTl ? 'Hindi matukoy ang peste o sakit' : 'Undetermined pest or disease')
 
   const rawSecondary = parsed?.secondaryCause ? clean(parsed.secondaryCause, '') : null
   const secondaryCause = !imageValid || !rawSecondary || rawSecondary.toLowerCase() === 'null'
     ? null
     : rawSecondary
 
-  const evidence = clean(parsed?.evidence, 'Insufficient visual or textual evidence.')
+  const evidence = clean(
+    parsed?.evidence,
+    isTl ? 'Hindi sapat ang nakitang ebidensya sa litrato o tala.' : 'Insufficient visual or textual evidence.'
+  )
   let recommendedAction = clean(
     parsed?.recommendedAction,
-    'Monitor affected plants closely and record clear close-up photos.'
+    isTl
+      ? 'Bantayan nang mabuti ang mga apektadong halaman at kumuha ng malinaw at malapitang litrato.'
+      : 'Monitor affected plants closely and record clear close-up photos.'
   )
 
-  if (isLowConfidence && !recommendedAction.includes(CONSULT_MESSAGE)) {
-    recommendedAction = `${recommendedAction} ${CONSULT_MESSAGE}`.trim()
+  if (isLowConfidence && !recommendedAction.includes(consultMsg) && !recommendedAction.includes(CONSULT_MESSAGE)) {
+    recommendedAction = `${recommendedAction} ${consultMsg}`.trim()
   }
 
   return {

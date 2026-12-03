@@ -1,109 +1,241 @@
-import { createContext, useContext, useState, useEffect } from 'react'
-import { apiFetch } from './api.js'
+import { createContext, useContext, useState } from 'react'
 
-const DICT = {
+const STRINGS = {
   en: {
-    newReport: 'New Report',
     dashboard: 'Dashboard',
     adminDashboard: 'Admin Dashboard',
     reports: 'Reports',
     fields: 'Fields',
     aiReview: 'AI Review',
     profile: 'Profile',
+    newReport: '+ New Report',
     logout: 'Log out',
-    dashSubAdmin: 'Overview of reports, scouts, and AI diagnosis quality',
-    dashSubUser: 'Summary of all field reports shared by scouts',
-    reportsSub: 'Shared activity log - all scouts can see all reports',
-    fieldsSub: 'Fields shared by your cooperative. Only admins can edit or delete.',
-    allCrops: 'All crops',
+    dashSubAdmin: 'Field activity and AI performance across your cooperative',
+    dashSubUser: 'Field activity and scouting summary across your farm',
+    reportsSub: 'All pest and disease sightings submitted by scouts',
+    fieldsSub: 'Registered farm fields and crop assignments',
     crop: 'Crop',
+    allCrops: 'All crops',
     startDate: 'Start date',
     endDate: 'End date',
+    reportsOverTime: 'Reports Over Time',
+    reportsByPest: 'Reports by Pest',
+    reportsByCrop: 'Reports by Crop',
     totalReports: 'TOTAL REPORTS',
-    highSeverity: 'HIGH-SEVERITY CASES',
+    highSeverity: 'HIGH SEVERITY',
     activeScouts: 'ACTIVE SCOUTS',
-    avgConfidence: 'AVG. AI CONFIDENCE',
+    avgConfidence: 'AVG CONFIDENCE',
     lowConfidence: 'LOW CONFIDENCE',
     failedDiagnoses: 'FAILED DIAGNOSES',
-    reportsOverTime: 'Reports over time',
-    reportsByPest: 'Reports by pest type',
-    reportsByCrop: 'Reports by crop',
-    reportsMap: 'Reports map',
+    reportsMap: 'Reports Map',
     highSeverityCases: 'High-severity cases',
     viewAllReports: 'View all reports',
-    submitAnalyze: 'Submit & Analyze',
-    cancel: 'Cancel',
     saveField: 'Save field',
+    cancel: 'Cancel',
+
+    // Badges & Categories
+    statusDone: 'Done',
+    statusAnalyzing: 'Analyzing',
+    statusFailed: 'Failed',
+    statusRejected: 'Not relevant',
+    statusPending: 'Pending',
+    sev1: 'Low',
+    sev2: 'Mild',
+    sev3: 'Moderate',
+    sev4: 'High',
+    sev5: 'Critical',
+    catInsect: 'Insect',
+    catDisease: 'Disease',
+    catWeed: 'Weed',
+    catNutrient: 'Nutrient deficiency',
+    catOther: 'Other',
+
+    // New Report Form
+    newReportSub: 'Take a photo, describe the problem, and get an AI diagnosis',
+    step1Photo: '1. Photo (required)',
+    removePhoto: 'Remove photo',
+    dropPhotoTitle: 'Take a photo or drop an image here',
+    dropPhotoHint: 'JPG, PNG or WebP · max 5 MB',
+    takePhoto: 'Take photo',
+    chooseFile: 'Choose file',
+    photoCompressNote: 'Photos are compressed automatically before upload to save mobile data.',
+    step2Details: '2. Report details',
+    fieldLabel: 'Field *',
+    selectFieldPlaceholder: 'Select a field...',
+    manageFieldsLink: '＋ Add or manage fields',
+    aiRecLang: 'AI Recommendation Language',
+    pestCategoryLabel: 'Pest category *',
+    severityLabel: 'Severity * (1 = low, 5 = critical)',
+    notesOptional: 'Notes (optional)',
+    notesPlaceholder: 'Describe what you see on the plants...',
+    gpsAttached: 'GPS pin attached',
+    refreshGps: 'Refresh GPS',
+    useCurrentGps: 'Use current GPS',
+    savingOnDevice: 'Saving on device...',
+    saveReportBtn: 'Save report',
+
+    // Report Detail & AI Diagnosis
+    backToReports: '← Back to reports',
+    pestCategory: 'Pest category',
+    severity: 'Severity',
+    scout: 'Scout',
+    date: 'Date',
+    location: 'Location',
+    notes: 'Notes',
+    noNotes: 'No notes provided.',
+    aiDiagnosis: 'AI Diagnosis',
+    reAnalyze: 'Re-analyze',
+    analyzingBtn: 'Analyzing...',
+    likelyCause: 'LIKELY CAUSE',
+    runnerUp: 'Runner-up',
+    aiConfidence: 'AI confidence',
+    lowConfTitle: 'Low confidence. Please consult an agronomist.',
+    lowConfSub: 'Recommendations are shown, but with a clear warning. Confirm with an agronomist before acting.',
+    requestExpertReview: 'Request expert review',
+    visualEvidence: 'VISUAL EVIDENCE',
+    recommendedIpm: 'RECOMMENDED IPM ACTIONS',
+    aiDisclaimer: '⚠ AI suggestion only. Please verify with an agronomist.',
+    rejectedTitle: 'This photo does not look like a crop, pest, or plant disease. No diagnosis was generated.',
+    rejectedTip: 'Tip: take a close, well-lit photo of the affected leaf or insect.',
+    retakePhoto: 'Retake photo',
+    failedTitle: 'The analysis failed or timed out. Your report and photo are saved.',
+    tryAgain: 'Try again',
+    retryingBtn: 'Retrying...',
+
+    // Offline Sync Banner
+    onlineBanner: 'Online — you can save reports on this device; they sync automatically.',
+    offlineBanner: 'Offline — saved reports stay on this device until you reconnect.',
+    waitingToSync: 'waiting to sync',
+    syncNow: 'Sync now',
+    syncingBtn: 'Syncing...',
+    savedOnDevice: 'Saved on this device',
+    retry: 'Retry',
   },
   tl: {
-    newReport: 'Bagong Ulat',
     dashboard: 'Dashboard',
     adminDashboard: 'Admin Dashboard',
     reports: 'Mga Ulat',
     fields: 'Mga Bukid',
     aiReview: 'Pagsusuri ng AI',
     profile: 'Profile',
+    newReport: '+ Bagong Ulat',
     logout: 'Mag-log out',
-    dashSubAdmin: 'Pangkalahatang-ideya ng mga ulat, scout, at kalidad ng pagsusuri ng AI',
-    dashSubUser: 'Buod ng lahat ng ulat sa bukid na ibinahagi ng mga scout',
-    reportsSub: 'Pinagsasaluhang talaan - nakikita ng lahat ng scout ang lahat ng ulat',
-    fieldsSub: 'Mga bukid ng kooperatiba. Tanging mga admin ang maaaring mag-edit o magbura.',
-    allCrops: 'Lahat ng pananim',
+    dashSubAdmin: 'Aktibidad sa bukid at resulta ng AI sa buong kooperatiba',
+    dashSubUser: 'Aktibidad sa pag-iikot at buod ng mga ulat sa iyong sakahan',
+    reportsSub: 'Lahat ng naitalang peste at sakit ng pananim mula sa mga scout',
+    fieldsSub: 'Mga nakarehistrong bukid at nakatalagang pananim',
     crop: 'Pananim',
+    allCrops: 'Lahat ng pananim',
     startDate: 'Petsa ng simula',
-    endDate: 'Petsa ng pagtatapos',
+    endDate: 'Petsa ng katapusan',
+    reportsOverTime: 'Mga Ulat sa Paglipas ng Panahon',
+    reportsByPest: 'Mga Ulat ayon sa Peste',
+    reportsByCrop: 'Mga Ulat ayon sa Pananim',
     totalReports: 'KABUUANG ULAT',
-    highSeverity: 'MALALANG KASO',
+    highSeverity: 'MATAAS NA LALA',
     activeScouts: 'AKTIBONG SCOUT',
-    avgConfidence: 'KARANIWANG KUMPIYANSA NG AI',
+    avgConfidence: 'KARANIWANG KUMPIYANSA',
     lowConfidence: 'MABABANG KUMPIYANSA',
     failedDiagnoses: 'NABIGONG PAGSUSURI',
-    reportsOverTime: 'Mga ulat sa paglipas ng panahon',
-    reportsByPest: 'Mga ulat ayon sa uri ng peste',
-    reportsByCrop: 'Mga ulat ayon sa pananim',
-    reportsMap: 'Mapa ng mga ulat',
-    highSeverityCases: 'Mga malalang kaso',
+    reportsMap: 'Mapa ng mga Ulat',
+    highSeverityCases: 'Mga kasong may mataas na lala',
     viewAllReports: 'Tingnan lahat ng ulat',
-    submitAnalyze: 'Ipasa at Suriin',
-    cancel: 'Kanselahin',
     saveField: 'I-save ang bukid',
+    cancel: 'Kanselahin',
+
+    // Badges & Categories
+    statusDone: 'Tapos na',
+    statusAnalyzing: 'Sinusuri',
+    statusFailed: 'Nabigo',
+    statusRejected: 'Hindi kaugnay',
+    statusPending: 'Nakabinbin',
+    sev1: 'Mababa',
+    sev2: 'Banayad',
+    sev3: 'Katamtaman',
+    sev4: 'Mataas',
+    sev5: 'Kritikal',
+    catInsect: 'Insekto',
+    catDisease: 'Sakit',
+    catWeed: 'Damo',
+    catNutrient: 'Kulang sa sustansya',
+    catOther: 'Iba pa',
+
+    // New Report Form
+    newReportSub: 'Kumuha ng litrato, ilarawan ang problema, at kumuha ng pagsusuri mula sa AI',
+    step1Photo: '1. Litrato (kinakailangan)',
+    removePhoto: 'Alisin ang litrato',
+    dropPhotoTitle: 'Kumuha ng litrato o mag-drop ng larawan dito',
+    dropPhotoHint: 'JPG, PNG o WebP · max 5 MB',
+    takePhoto: 'Kumuha ng litrato',
+    chooseFile: 'Pumili ng file',
+    photoCompressNote: 'Awtomatikong pinapaliit ang laki ng litrato bago i-upload upang makatipid sa mobile data.',
+    step2Details: '2. Detalye ng ulat',
+    fieldLabel: 'Bukid *',
+    selectFieldPlaceholder: 'Pumili ng bukid...',
+    manageFieldsLink: '＋ Magdagdag o mamahala ng mga bukid',
+    aiRecLang: 'Wika ng Rekomendasyon ng AI',
+    pestCategoryLabel: 'Kategorya ng peste *',
+    severityLabel: 'Lala * (1 = mababa, 5 = kritikal)',
+    notesOptional: 'Mga tala (opsyonal)',
+    notesPlaceholder: 'Ilarawan ang nakikita mo sa mga pananim...',
+    gpsAttached: 'Nakalakip ang GPS pin',
+    refreshGps: 'I-refresh ang GPS',
+    useCurrentGps: 'Gamitin ang kasalukuyang GPS',
+    savingOnDevice: 'Sine-save sa device...',
+    saveReportBtn: 'I-save ang ulat',
+
+    // Report Detail & AI Diagnosis
+    backToReports: '← Bumalik sa mga ulat',
+    pestCategory: 'Kategorya ng peste',
+    severity: 'Lala',
+    scout: 'Scout',
+    date: 'Petsa',
+    location: 'Lokasyon',
+    notes: 'Mga tala',
+    noNotes: 'Walang inilagay na tala.',
+    aiDiagnosis: 'Pagsusuri ng AI',
+    reAnalyze: 'Suriin muli',
+    analyzingBtn: 'Sinusuri...',
+    likelyCause: 'PINAKAMALAMANG NA SANHI',
+    runnerUp: 'Pangalawang posibleng sanhi',
+    aiConfidence: 'Kumpiyansa ng AI',
+    lowConfTitle: 'Mababa ang kumpiyansa ng AI. Kumonsulta sa agronomist.',
+    lowConfSub: 'Ipinapakita ang mga rekomendasyon ngunit may babala. Kumpirmahin muna sa agronomist bago kumilos.',
+    requestExpertReview: 'Humiling ng pagsusuri ng eksperto',
+    visualEvidence: 'NAKITA SA LITRATO',
+    recommendedIpm: 'MGA INIREREKOMENDANG HAKBANG (IPM)',
+    aiDisclaimer: '⚠ Paalala: Suhestiyon lamang ng AI. Kumonsulta sa agronomist bago mag-spray.',
+    rejectedTitle: 'Ang litratong ito ay hindi mukhang pananim, peste, o sakit ng halaman. Walang nagawang pagsusuri.',
+    rejectedTip: 'Tip: kumuha ng malapitan at maliwanag na litrato ng apektadong dahon o insekto.',
+    retakePhoto: 'Kumuha muli ng litrato',
+    failedTitle: 'Nabigo o nag-time out ang pagsusuri. Naka-save pa rin ang iyong ulat at litrato.',
+    tryAgain: 'Subukan muli',
+    retryingBtn: 'Sinusubukan muli...',
+
+    // Offline Sync Banner
+    onlineBanner: 'Online — maaari kang mag-save ng mga ulat sa device na ito; awtomatiko itong magsi-sync.',
+    offlineBanner: 'Offline — mananatili sa device na ito ang mga naka-save na ulat hanggang makakonekta muli.',
+    waitingToSync: 'naghihintay ma-sync',
+    syncNow: 'I-sync ngayon',
+    syncingBtn: 'Nagsi-sync...',
+    savedOnDevice: 'Naka-save sa device na ito',
+    retry: 'Subukan muli',
   },
 }
 
-const LangContext = createContext({
-  lang: 'en',
-  setLang: () => {},
-  t: (k) => DICT.en[k] || k,
-})
+const LangContext = createContext({ lang: 'en', setLang: () => {}, t: (k) => k })
 
 export function LangProvider({ children }) {
   const [lang, setLangState] = useState(() => localStorage.getItem('scoutipm_lang') || 'en')
-
-  useEffect(() => {
-    if (localStorage.getItem('scoutipm_lang')) return
-    apiFetch('/auth/config')
-      .then((cfg) => {
-        if (cfg?.defaultInterfaceLang === 'tl' || cfg?.defaultInterfaceLang === 'en') {
-          setLangState(cfg.defaultInterfaceLang)
-        }
-      })
-      .catch(() => {})
-  }, [])
 
   function setLang(next) {
     setLangState(next)
     localStorage.setItem('scoutipm_lang', next)
   }
 
-  function t(key) {
-    return DICT[lang]?.[key] || DICT.en[key] || key
-  }
+  const t = (key) => STRINGS[lang]?.[key] || STRINGS.en[key] || key
 
-  return (
-    <LangContext.Provider value={{ lang, setLang, t }}>
-      {children}
-    </LangContext.Provider>
-  )
+  return <LangContext.Provider value={{ lang, setLang, t }}>{children}</LangContext.Provider>
 }
 
 export function useLang() {

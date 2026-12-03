@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { withReportPhoto } from '../src/config/reportPhotos.js'
+import { reportVisibilityWhere } from '../src/middleware/reportVisibility.js'
 import vm from 'node:vm'
 import { z } from 'zod'
 import { AppError } from '../src/middleware/errorHandler.js'
@@ -13,7 +15,6 @@ function fixture() {
   let race = false
   const storage = {
     upload: async () => { uploads++; return { error: null } },
-    getPublicUrl: path => ({ data: { publicUrl: `https://storage.example.test/${path}` } }),
     remove: async () => ({ error: null }),
   }
   const prisma = {
@@ -40,13 +41,13 @@ function fixture() {
   const source = fs.readFileSync(new URL('../src/routes/reports.js', import.meta.url), 'utf8')
     .replace(/^import .*$/gm, '').replace('export default router', '')
   vm.runInNewContext(source, {
-    Router: () => router, z, prisma, AppError, process, Buffer, console,
+    Router: () => router, withReportPhoto, z, prisma, AppError, process, Buffer, console,
     crypto: { randomUUID: () => '33333333-3333-4333-8333-333333333333' },
     multer: Object.assign(() => ({ single: () => () => {} }), { memoryStorage: () => ({}) }),
     supabase: { storage: { from: () => storage } },
     diagnoseReport: async () => { diagnoses++; return { imageValid: true, confidence: 0.9 } },
     requireAuth: () => {}, requireOwnerOrAdmin: () => () => {}, diagnoseLimiter: () => {},
-    reportVisibilityWhere: () => ({}), privateResponse: () => {},
+    reportVisibilityWhere, privateResponse: () => {},
   })
   async function submit(userId = 'scout-1', clientRequestId = '11111111-1111-4111-8111-111111111111') {
     let body, error, status = 200
@@ -58,7 +59,7 @@ function fixture() {
     }, err => { error = err })
     return { body, error, status }
   }
-  return { records, submit, setRace: () => { race = true }, stats: () => ({ uploads, diagnoses }) }
+  return { routes, prisma, storage, records, submit, setRace: () => { race = true }, stats: () => ({ uploads, diagnoses }) }
 }
 
 test('retry after a lost response returns the original report without re-uploading or diagnosing', async () => {
@@ -66,6 +67,10 @@ test('retry after a lost response returns the original report without re-uploadi
   const first = await f.submit()
   const retry = await f.submit()
   assert.equal(first.status, 201)
+  assert.equal(first.body.report.photoUrl, `/api/reports/${first.body.report.id}/photo`)
+  assert.equal(retry.body.report.photoUrl, first.body.report.photoUrl)
+  assert.equal('photoPublicId' in retry.body.report, false)
+  assert.equal(f.records.get(first.body.report.id).photoUrl, '')
   assert.equal(retry.status, 200)
   assert.equal(first.body.report.id, retry.body.report.id)
   assert.equal(f.records.size, 1)
@@ -94,4 +99,36 @@ test('invalid submission IDs fail validation before upload', async () => {
   const result = await f.submit('scout-1', 'invalid')
   assert.equal(result.error.name, 'ZodError')
   assert.deepEqual(f.stats(), { uploads: 0, diagnoses: 0 })
+})
+
+test('legacy storage links and paths are omitted from responses', () => {
+  assert.deepEqual(withReportPhoto({ id: 'one', photoPublicId: 'path', photoUrl: 'legacy' }),
+    { id: 'one', photoUrl: '/api/reports/one/photo' })
+})
+
+test('photo reads check report visibility before downloading private bytes', async () => {
+  const { routes, prisma, storage } = fixture()
+  const downloads = []
+  prisma.report.findFirst = async ({ where }) => {
+    const [id, visibility] = where.AND
+    assert.equal(id.id, 'admin-report')
+    return visibility.scout?.is?.role === 'USER' ? null : { photoPublicId: 'admin/photo.jpg' }
+  }
+  storage.download = async path => {
+    downloads.push(path)
+    return { data: new Blob(['photo'], { type: 'image/jpeg' }) }
+  }
+  async function read(role) {
+    let result
+    await routes['get:/:id/photo']({ params: { id: 'admin-report' }, user: { role } },
+      { type: mime => ({ send: bytes => { result = [mime, bytes.toString()] } }) },
+      err => { result = err.statusCode })
+    return result
+  }
+  assert.equal(await read('USER'), 404)
+  assert.deepEqual(downloads, [])
+  assert.deepEqual(await read('ADMIN'), ['image/jpeg', 'photo'])
+  assert.deepEqual(downloads, ['admin/photo.jpg'])
+  storage.download = async () => ({ error: new Error('unavailable') })
+  assert.equal(await read('ADMIN'), 502)
 })

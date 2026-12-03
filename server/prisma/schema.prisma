@@ -68,7 +68,7 @@ model Report {
   pestCategory  PestCategory
   severity      Int          // 1–5; enforced by DB CHECK in migration (see migrations/)
   notes         String?
-  photoUrl      String       // public URL from Supabase Storage
+  photoUrl      String       // Legacy column. API responses use the authenticated photo endpoint.
   photoPublicId String       // storage path — needed to delete the file later
   latitude      Float?
   longitude     Float?

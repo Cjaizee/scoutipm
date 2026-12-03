@@ -79,7 +79,7 @@ export async function diagnoseReport({ crop, pestCategory, severity, notes, imag
 
   const systemInstruction =
     lang === 'tl'
-      ? `${SYSTEM_PROMPT}\n\nCRITICAL LANGUAGE RULE: Even though <reference_profiles> and the schema descriptions are in English, you MUST translate and write the "evidence" and "recommendedAction" JSON values in simple, everyday conversational Tagalog/Filipino (NEVER output English sentences for those two fields). Keep the 4-sentence IPM order (monitoring, cultural, biological, chemical) in natural, farmer-friendly Filipino—keeping common farming words like "yellow sticky traps", "neem extract", "spray", or "FPA-registered" where natural. Keep "recommendedAction" at most 70 words.`
+      ? `${SYSTEM_PROMPT}\n\nCRITICAL LANGUAGE RULE: Even though <reference_profiles> and the schema descriptions are in English, you MUST translate and write the "likelyCause", "secondaryCause", "evidence", and "recommendedAction" JSON values in simple, everyday conversational Tagalog/Filipino (NEVER output full English sentences for those fields). For "likelyCause" and "secondaryCause", include the familiar Filipino/local name alongside the common crop pest/disease name (e.g., "Late Blight (Hawar sa Kamatis)"). Keep the 4-sentence IPM order (monitoring, cultural, biological, chemical) in natural, farmer-friendly Filipino—keeping common farming words like "yellow sticky traps", "neem extract", "spray", or "FPA-registered" where natural. Keep "recommendedAction" at most 70 words.`
       : SYSTEM_PROMPT
 
   let out
@@ -108,6 +108,7 @@ export async function diagnoseReport({ crop, pestCategory, severity, notes, imag
   const normalized = normalizeDiagnosis(parsed, {
     hasImage: Boolean(image),
     leaks,
+    lang,
   })
 
   const latencyMs = Date.now() - started
@@ -116,6 +117,7 @@ export async function diagnoseReport({ crop, pestCategory, severity, notes, imag
     ...normalized,
     model: out.model,
     rawResponse: {
+      lang,
       promptVersion: PROMPT_VERSION,
       model: out.model,
       latencyMs,

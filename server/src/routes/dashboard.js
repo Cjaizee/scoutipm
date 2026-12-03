@@ -3,6 +3,8 @@ import { reportVisibilityWhere, privateResponse } from '../middleware/reportVisi
 import { prisma } from '../config/prisma.js'
 import { requireAuth } from '../middleware/auth.js'
 
+import { withReportPhoto } from '../config/reportPhotos.js'
+
 const router = Router()
 
 function summarize(reports) {
@@ -95,7 +97,7 @@ router.get('/', requireAuth, privateResponse, async (req, res, next) => {
     res.json({
       summary,
       deltas,
-      reports,
+      reports: reports.map(withReportPhoto),
     })
   } catch (err) {
     next(err)

@@ -1,9 +1,29 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Routes, Route, Navigate, Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { apiFetch, getToken, setToken } from './api.js'
+import ReportPhoto from './ReportPhoto.jsx'
 import OfflineReports from './OfflineReports.jsx'
 import { availableFields, queueReport, syncReports } from './offlineReports.js'
 import { LangProvider, useLang } from './i18n.jsx'
+import {
+  IconDashboard,
+  IconReports,
+  IconFields,
+  IconUsers,
+  IconReview,
+  IconSettings,
+  IconProfile,
+  IconLogout,
+  IconCamera,
+  IconPin,
+  IconAlert,
+  IconPlus,
+  IconMenu,
+  IconEdit,
+  IconTrash,
+  IconSun,
+  IconMoon,
+} from './components/Icons.jsx'
 import {
   ResponsiveContainer,
   AreaChart,
@@ -38,7 +58,6 @@ async function compressImage(file) {
     if (typeof createImageBitmap === 'function') {
       img = await createImageBitmap(file)
     } else {
-      // Local fallback for browsers without ImageBitmap.
       const source = await new Promise((resolve, reject) => {
         const reader = new FileReader()
         reader.onload = () => resolve(reader.result)
@@ -52,28 +71,33 @@ async function compressImage(file) {
         image.src = source
       })
     }
-  } catch { throw new Error('This file could not be read as an image.') }
+  } catch {
+    throw new Error('This file could not be read as an image.')
+  }
   try {
     const scale = Math.min(1, 800 / Math.max(img.width, img.height))
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round(img.width * scale))
     canvas.height = Math.max(1, Math.round(img.height * scale))
     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8))
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8))
     if (!blob) throw new Error('Failed to compress image.')
     return { blob, previewUrl: canvas.toDataURL('image/jpeg', 0.8) }
-  } finally { img.close?.() }
+  } finally {
+    img.close?.()
+  }
 }
 
 function StatusBadge({ diagnosis }) {
+  const { t } = useLang()
   const status = diagnosis?.status || 'PENDING'
   const map = {
-    COMPLETED: ['Done', ''],
-    PENDING: ['Analyzing', 'inf'],
-    FAILED: ['Failed', 'hi'],
-    REJECTED: ['Not relevant', 'mo'],
+    COMPLETED: [t('statusDone'), ''],
+    PENDING: [t('statusAnalyzing'), 'inf'],
+    FAILED: [t('statusFailed'), 'hi'],
+    REJECTED: [t('statusRejected'), 'mo'],
   }
-  const [label, cls] = map[status] || ['Pending', 'inf']
+  const [label, cls] = map[status] || [t('statusPending'), 'inf']
   return (
     <span className={`b ${cls}`}>
       <i />
@@ -83,44 +107,134 @@ function StatusBadge({ diagnosis }) {
 }
 
 function SeverityBadge({ n }) {
+  const { t } = useLang()
   const cls = n === 5 ? 'crit' : n === 4 ? 'hi' : n === 3 ? 'mo' : ''
   return (
     <span className={`b ${cls}`}>
       <i />
-      {n} · {SV[n]}
+      {n} · {t(`sev${n}`)}
     </span>
   )
 }
 
-function LeafMark() {
+function ConfirmModal({ open, title, message, confirmLabel = 'Delete', busy = false, onCancel, onConfirm }) {
+  if (!open) return null
   return (
-    <span className="brand-mark" aria-hidden="true">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-        <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-modal-title"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(11, 20, 16, 0.52)',
+        backdropFilter: 'blur(3px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 60,
+        padding: 16,
+      }}
+      onClick={onCancel}
+    >
+      <div
+        className="card"
+        style={{ width: '100%', maxWidth: 420, boxShadow: 'var(--shadow-lg)' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+          <span
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 10,
+              background: 'var(--hi-bg)',
+              color: 'var(--hi)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <IconAlert width={20} height={20} />
+          </span>
+          <div>
+            <h3 id="confirm-modal-title" style={{ fontSize: 16 }}>{title}</h3>
+            <p className="sm mu" style={{ margin: '6px 0 0' }}>{message}</p>
+          </div>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
+          <button type="button" className="btn s" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+          <button type="button" className="btn d" onClick={onConfirm} disabled={busy}>
+            {busy ? 'Deleting...' : confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function LeafMark({ size = 34 }) {
+  return (
+    <span
+      className="brand-mark"
+      aria-hidden="true"
+      style={{
+        width: size,
+        height: size,
+        background: '#f5f2e9',
+        border: '1px solid rgba(30, 86, 65, 0.16)',
+        padding: 3,
+      }}
+    >
+      <svg width="100%" height="100%" viewBox="0 0 64 64" fill="none">
+        <path d="M36 22C38 11 49 7 56 8C57 16 52 26 41 28L36 22Z" fill="#68A844" />
+        <path d="M12 22V14C12 11.8 13.8 10 16 10H23" stroke="#DF8B3B" strokeWidth="3.8" strokeLinecap="round" />
+        <path d="M12 41V48C12 50.2 13.8 52 16 52H23" stroke="#DF8B3B" strokeWidth="3.8" strokeLinecap="round" />
+        <circle cx="30" cy="30" r="15" fill="#F8F6EF" stroke="#1E4635" strokeWidth="5" />
+        <path d="M41 41L51 51" stroke="#1E4635" strokeWidth="6.5" strokeLinecap="round" />
+        <path d="M21 24C23 20 27 18 32 19" stroke="#DF8B3B" strokeWidth="2.8" strokeLinecap="round" />
+        <path d="M30 41C35 41 39 37 40 32" stroke="#DF8B3B" strokeWidth="2.8" strokeLinecap="round" />
+        <ellipse cx="30" cy="31" rx="4.5" ry="6.2" fill="#1E4635" />
+        <circle cx="30" cy="24" r="2.6" fill="#1E4635" />
+        <path d="M28.5 22L26 18.5M31.5 22L34 18.5" stroke="#1E4635" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M25.5 28L22 26M25.5 31.5L21.5 32M26 35L23 37.5" stroke="#1E4635" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M34.5 28L38 26M34.5 31.5L38.5 32M34 35L37 37.5" stroke="#1E4635" strokeWidth="1.6" strokeLinecap="round" />
       </svg>
     </span>
   )
 }
 
-function Shell({ user, onLogout, toastMsg, children, title }) {
+function Shell({ user, onLogout, toastMsg, children, title, theme, onToggleTheme }) {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const location = useLocation()
   const { lang, setLang, t } = useLang()
   const isAdmin = user?.role === 'ADMIN'
 
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth > 900 && mobileOpen) {
+        setMobileOpen(false)
+      }
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [mobileOpen])
+
   const items = [
-  ['/dashboard', '▦', t('dashboard')],
-  ['/reports', '▤', t('reports')],
-  ['/fields', '❦', t('fields')],
-  ...(isAdmin
-    ? [
-        ['/users', '☺', 'Users'],
-        ['/review', '✦', t('aiReview')],
-        ['/settings', '⚙', 'Settings'],
+    ['/dashboard', <IconDashboard />, t('dashboard')],
+    ['/reports', <IconReports />, t('reports')],
+    ['/fields', <IconFields />, t('fields')],
+    ...(isAdmin
+      ? [
+        ['/users', <IconUsers />, 'Users'],
+        ['/review', <IconReview />, t('aiReview')],
+        ['/settings', <IconSettings />, 'Settings'],
       ]
-    : [['/profile', '☺', t('profile')]]),
+      : [['/profile', <IconProfile />, t('profile')]]),
   ]
 
   const initials = user.name
@@ -132,25 +246,32 @@ function Shell({ user, onLogout, toastMsg, children, title }) {
 
   return (
     <div className={`app ${collapsed ? 'c' : ''} ${mobileOpen ? 'o' : ''}`} id="app">
+      <div className="mobile-backdrop" onClick={() => setMobileOpen(false)} aria-hidden="true" />
       <aside aria-label="Main">
-        <div className="brand" style={{ justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div className="brand">
+          <div className="brand-left">
             <LeafMark />
             <span className="lb">ScoutIPM</span>
           </div>
           <button
             type="button"
-            onClick={() => (window.innerWidth < 900 ? setMobileOpen(!mobileOpen) : setCollapsed(!collapsed))}
-            aria-label="Toggle menu"
-            style={{ border: 0, background: 'none', color: 'var(--mu)', cursor: 'pointer', fontSize: 16 }}
+            className="menu-toggle-btn"
+            onClick={() => (window.innerWidth <= 900 ? setMobileOpen(!mobileOpen) : setCollapsed(!collapsed))}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
-            ☰
+            <IconMenu />
           </button>
         </div>
 
-        <Link className="new-report-cta" to="/report/new" onClick={() => setMobileOpen(false)}>
+        <Link
+          className="new-report-cta"
+          to="/report/new"
+          title={t('newReport')}
+          onClick={() => setMobileOpen(false)}
+        >
           <span className="lb">{t('newReport')}</span>
-          <span className="new-report-plus">＋</span>
+          <span className="new-report-plus"><IconPlus width={14} height={14} /></span>
         </Link>
 
         {items.map(([path, icon, label]) => {
@@ -163,6 +284,7 @@ function Shell({ user, onLogout, toastMsg, children, title }) {
               key={path}
               className={`nv ${active ? 'on' : ''}`}
               to={path}
+              title={collapsed ? label : undefined}
               onClick={() => setMobileOpen(false)}
             >
               <span className="ico">{icon}</span>
@@ -173,59 +295,149 @@ function Shell({ user, onLogout, toastMsg, children, title }) {
 
         <div style={{ flex: 1 }} />
 
-        <div className="lang-switch lb" role="group" aria-label="Language">
+        <div className="sidebar-controls">
+          <div className="lang-switch lb" role="group" aria-label="Language">
+            <button
+              type="button"
+              className={`lang-pill ${lang === 'en' ? 'active' : ''}`}
+              onClick={() => setLang('en')}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              className={`lang-pill ${lang === 'tl' ? 'active' : ''}`}
+              onClick={() => setLang('tl')}
+            >
+              Tagalog
+            </button>
+          </div>
+
           <button
             type="button"
-            className={`lang-pill ${lang === 'en' ? 'active' : ''}`}
-            onClick={() => setLang('en')}
+            className="theme-btn"
+            onClick={onToggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
           >
-            EN
-          </button>
-          <button
-            type="button"
-            className={`lang-pill ${lang === 'tl' ? 'active' : ''}`}
-            onClick={() => setLang('tl')}
-          >
-            Tagalog
+            {theme === 'dark' ? <IconSun width={16} height={16} /> : <IconMoon width={16} height={16} />}
           </button>
         </div>
 
-        <Link to="/profile" className="user-card" onClick={() => setMobileOpen(false)}>
+        <Link
+          to="/profile"
+          className="user-card"
+          title={collapsed ? `${user.name} (${isAdmin ? 'Admin' : 'Scout'})` : undefined}
+          onClick={() => setMobileOpen(false)}
+        >
           <span className="user-avatar">{initials}</span>
-          <span className="lb" style={{ lineHeight: 1.25 }}>
-            <b style={{ fontSize: 13 }}>{user.name}</b>
-            <br />
-            <span className="mu" style={{ fontSize: 11 }}>{isAdmin ? 'Admin' : 'User'}</span>
+          <span className="lb" style={{ lineHeight: 1.25, minWidth: 0 }}>
+            <b style={{ fontSize: 13, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.name}</b>
+            <span className="mu" style={{ fontSize: 11 }}>{isAdmin ? 'Admin' : 'Scout'}</span>
           </span>
         </Link>
 
-        <button type="button" className="logout-btn" onClick={onLogout}>
-          <span style={{ width: 34, textAlign: 'center', fontSize: 15 }}>⇥</span>
+        <button
+          type="button"
+          className="logout-btn"
+          title={collapsed ? t('logout') : undefined}
+          onClick={onLogout}
+        >
+          <span style={{ width: 30, display: 'inline-flex', justifyContent: 'center', flexShrink: 0 }}><IconLogout /></span>
           <span className="lb">{t('logout')}</span>
         </button>
       </aside>
 
-      <div style={{ minWidth: 0 }}>
+      <div className="shell-content">
         <div className="top">
-          <button
-            type="button"
-            onClick={() => setMobileOpen(!mobileOpen)}
-            aria-label="Open menu"
-            style={{ border: '1px solid var(--border)', background: 'var(--surface)', borderRadius: 8, padding: '6px 10px' }}
-          >
-            ☰
-          </button>
-          <h3>{title}</h3>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              type="button"
+              onClick={() => setMobileOpen(!mobileOpen)}
+              aria-label="Open menu"
+              style={{
+                border: '1px solid var(--border)',
+                background: 'var(--surface)',
+                color: 'var(--tx)',
+                borderRadius: 8,
+                padding: '6px 8px',
+                display: 'inline-flex',
+                cursor: 'pointer',
+              }}
+            >
+              <IconMenu />
+            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <LeafMark size={28} />
+              <h3>{title}</h3>
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div className="lang-switch" role="group" aria-label="Language" style={{ padding: 3 }}>
+              <button
+                type="button"
+                className={`lang-pill ${lang === 'en' ? 'active' : ''}`}
+                onClick={() => setLang('en')}
+                style={{ padding: '3px 8px', fontSize: 11 }}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                className={`lang-pill ${lang === 'tl' ? 'active' : ''}`}
+                onClick={() => setLang('tl')}
+                style={{ padding: '3px 8px', fontSize: 11 }}
+              >
+                TL
+              </button>
+            </div>
+            <button
+              type="button"
+              className="theme-btn"
+              onClick={onToggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+            >
+              {theme === 'dark' ? <IconSun width={15} height={15} /> : <IconMoon width={15} height={15} />}
+            </button>
+            <Link to="/report/new" className="btn mobile-hide-cta" style={{ padding: '6px 12px', fontSize: 12 }}>
+              <IconPlus width={14} height={14} /> {t('newReport')}
+            </Link>
+          </div>
         </div>
         <main>{children}</main>
       </div>
 
       <nav className="bot" aria-label="Primary">
-        <Link className={location.pathname === '/dashboard' ? 'on' : ''} to="/dashboard"><span>▦</span>{t('dashboard')}</Link>
-        <Link className={location.pathname === '/reports' ? 'on' : ''} to="/reports"><span>▤</span>{t('reports')}</Link>
-        <Link to="/report/new"><span className="brand-mark" style={{ width: 36, height: 36, marginTop: -14 }}>＋</span>New</Link>
-        <Link className={location.pathname === '/fields' ? 'on' : ''} to="/fields"><span>❦</span>{t('fields')}</Link>
-        <Link className={location.pathname === '/profile' ? 'on' : ''} to="/profile"><span>☺</span>{t('profile')}</Link>
+        <Link className={location.pathname === '/dashboard' ? 'on' : ''} to="/dashboard">
+          <IconDashboard />
+          <span>{t('dashboard')}</span>
+        </Link>
+        <Link className={location.pathname === '/reports' ? 'on' : ''} to="/reports">
+          <IconReports />
+          <span>{t('reports')}</span>
+        </Link>
+        <Link to="/report/new">
+          <span className="brand-mark" style={{ width: 38, height: 38, marginTop: -14 }}>
+            <IconPlus />
+          </span>
+          <span>New</span>
+        </Link>
+        <Link className={location.pathname === '/fields' ? 'on' : ''} to="/fields">
+          <IconFields />
+          <span>{t('fields')}</span>
+        </Link>
+        {isAdmin ? (
+          <Link className={location.pathname === '/review' ? 'on' : ''} to="/review">
+            <IconReview />
+            <span>{t('aiReview')}</span>
+          </Link>
+        ) : (
+          <Link className={location.pathname === '/profile' ? 'on' : ''} to="/profile">
+            <IconProfile />
+            <span>{t('profile')}</span>
+          </Link>
+        )}
       </nav>
 
       {toastMsg && (
@@ -291,7 +503,7 @@ function LoginPage({ onAuth, showToast }) {
           if (!cfg.allowRegistrations) setIsRegister(false)
         }
       })
-      .catch(() => {})
+      .catch(() => { })
   }, [])
 
   async function handleSubmit(e) {
@@ -314,51 +526,116 @@ function LoginPage({ onAuth, showToast }) {
   }
 
   return (
-    <div className="lg">
-      <div className="brand"><LeafMark />ScoutIPM</div>
-      <h2>{isRegister ? 'Create your scout account' : 'Log in to report and track crop pests'}</h2>
-      <form className="card" style={{ marginTop: 16 }} onSubmit={handleSubmit}>
-        {isRegister && (
-          <label style={{ marginBottom: 12 }}>
-            Full name
-            <input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} />
-          </label>
-        )}
-        <label>
-          Email
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        </label>
-        <label style={{ marginTop: 12 }}>
-        Password
-        <PasswordInput
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-          minLength={isRegister ? 6 : undefined}
-        />
-      </label>
-        {error && <div className="em" role="alert">{error}</div>}
-        <button className="btn w" type="submit" disabled={busy} style={{ marginTop: 16 }}>
-          {busy ? 'Please wait...' : isRegister ? 'Register' : 'Log in'}
-        </button>
+    <div className="auth-shell">
+      <div className="auth-hero">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <LeafMark />
+          <span style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em' }}>ScoutIPM</span>
+        </div>
 
-        {allowRegister ? (
-          <p className="sm mu" style={{ marginTop: 12 }}>
-            {isRegister ? 'Already have an account?' : 'Need a scout account?'}{' '}
-            <button
-              type="button"
-              onClick={() => { setIsRegister(!isRegister); setError('') }}
-              style={{ background: 'none', border: 0, color: 'var(--f)', fontWeight: 600, cursor: 'pointer', padding: 0 }}
-            >
-              {isRegister ? 'Log in' : 'Register here'}
+        <div className="auth-hero-content">
+          <div style={{ display: 'inline-block', padding: '5px 12px', borderRadius: 999, background: 'rgba(255,255,255,0.14)', fontSize: 12, fontWeight: 600, marginBottom: 16 }}>
+            Philippine Field Scouting &amp; IPM
+          </div>
+          <h1 style={{ color: '#fff', fontSize: 34, lineHeight: 1.15, marginBottom: 14 }}>
+            Spot crop pests early. Act with IPM-first guidance.
+          </h1>
+          <p style={{ color: 'rgba(255,255,255,0.82)', fontSize: 15, margin: '0 0 28px' }}>
+            Built for agricultural scouts and technicians—snap a photo in the field, log severity even offline, and get instant AI-assisted recommendations.
+          </p>
+
+          <div className="g" style={{ gap: 12 }}>
+            <div className="auth-feature">
+              <span style={{ marginTop: 2 }}><IconCamera width={18} height={18} /></span>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>Photo-First AI Diagnosis</div>
+                <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)' }}>Identifies likely pests &amp; diseases with confidence scores and IPM steps.</div>
+              </div>
+            </div>
+            <div className="auth-feature">
+              <span style={{ marginTop: 2 }}><IconPin width={18} height={18} /></span>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>Works Offline in the Field</div>
+                <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)' }}>Saves reports locally when signal drops and syncs automatically online.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)' }}>
+          ScoutIPM · Monitoring Rice, Corn, Tomato, Banana &amp; Other Crops
+        </div>
+      </div>
+
+      <div className="auth-panel">
+        <div className="auth-box">
+          <div className="brand" style={{ paddingLeft: 0, marginBottom: 6, justifyContent: 'flex-start' }}>
+            <LeafMark />
+            <span>ScoutIPM</span>
+          </div>
+          <h2 style={{ fontSize: 22, marginBottom: 6 }}>
+            {isRegister ? 'Create your scout account' : 'Welcome back, scout'}
+          </h2>
+          <p className="mu sm" style={{ margin: '0 0 18px' }}>
+            {isRegister ? 'Register to log field reports and run AI crop diagnostics.' : 'Log in to report and track crop pests across your fields.'}
+          </p>
+
+          <form className="card" onSubmit={handleSubmit}>
+            {allowRegister && (
+              <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!isRegister}
+                  className={`auth-tab ${!isRegister ? 'active' : ''}`}
+                  onClick={() => { setIsRegister(false); setError('') }}
+                >
+                  Log in
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isRegister}
+                  className={`auth-tab ${isRegister ? 'active' : ''}`}
+                  onClick={() => { setIsRegister(true); setError('') }}
+                >
+                  Register
+                </button>
+              </div>
+            )}
+
+            {isRegister && (
+              <label style={{ marginBottom: 12 }}>
+                Full name
+                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Juan Dela Cruz" required minLength={2} />
+              </label>
+            )}
+            <label>
+              Email
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="scout@farm.ph" required />
+            </label>
+            <label style={{ marginTop: 12 }}>
+              Password
+              <PasswordInput
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={isRegister ? 6 : undefined}
+              />
+            </label>
+            {error && <div className="al d" role="alert" style={{ marginTop: 12 }}>{error}</div>}
+            <button className="btn w" type="submit" disabled={busy} style={{ marginTop: 18, padding: '11px 16px' }}>
+              {busy ? 'Please wait...' : isRegister ? 'Create account' : 'Log in'}
             </button>
-          </p>
-        ) : (
-          <p className="sm mu" style={{ marginTop: 12 }}>
-            Public sign-up is closed. Ask an administrator to create your account.
-          </p>
-        )}
-      </form>
+
+            {!allowRegister && (
+              <p className="sm mu" style={{ marginTop: 12, marginBottom: 0 }}>
+                Public sign-up is closed. Ask an administrator to create your account.
+              </p>
+            )}
+          </form>
+        </div>
+      </div>
     </div>
   )
 }
@@ -370,7 +647,6 @@ function formatIpmSteps(text, lang = 'en') {
       ? ['Pagbabantay (Monitor)', 'Kultural (Cultural)', 'Biyolohikal (Biological)', 'Kemikal (Huling paraan)']
       : ['Monitor', 'Cultural', 'Biological', 'Chemical (last resort)']
 
-  // Split into numbered steps if the model returned numbered points or sentences
   const numbered = text
     .split(/(?:^|\n)\s*\d+[.)]\s+/)
     .map((s) => s.trim())
@@ -407,10 +683,7 @@ function ReportsPage({ user, onlyReview = false }) {
   const [reports, setReports] = useState([])
   const [fields, setFields] = useState([])
   const [filtersOpen, setFiltersOpen] = useState(true)
-
-  // Scout scope ('shared' = fellow scouts excluding admins, 'mine' = own reports)
   const [scope, setScope] = useState('shared')
-
   const [fieldId, setFieldId] = useState('')
   const [crop, setCrop] = useState('All crops')
   const [severity, setSeverity] = useState('')
@@ -418,7 +691,6 @@ function ReportsPage({ user, onlyReview = false }) {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [q, setQ] = useState('')
-
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const navigate = useNavigate()
@@ -496,14 +768,14 @@ function ReportsPage({ user, onlyReview = false }) {
         <div>
           <h1>{onlyReview ? t('aiReview') : t('reports')}</h1>
           <div className="mu">
-              {onlyReview
-                ? 'Reports where AI failed, rejected the photo, or flagged low confidence'
-                : !isAdmin && scope === 'mine'
-                  ? 'Your submitted crop pest reports'
-                  : !isAdmin
-                    ? 'Shared activity log — reports submitted by field scouts'
-                    : t('reportsSub')}
-            </div>
+            {onlyReview
+              ? 'Reports where AI failed, rejected the photo, or flagged low confidence'
+              : !isAdmin && scope === 'mine'
+                ? 'Your submitted crop pest reports'
+                : !isAdmin
+                  ? 'Shared activity log — reports submitted by field scouts'
+                  : t('reportsSub')}
+          </div>
         </div>
       </div>
 
@@ -659,17 +931,21 @@ function ReportsPage({ user, onlyReview = false }) {
           </div>
         </div>
       )}
+
       <div style={{ display: 'flex', gap: 12, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
         <input
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search report by field, pest or scout..."
-          style={{ flex: 1, minWidth: 240, margin: 0 }}
+          style={{ flex: 1, minWidth: 200, margin: 0 }}
         />
-        <Link className="btn" to="/report/new">＋ {t('newReport')}</Link>
+        <Link className="btn" to="/report/new">
+          <IconPlus width={14} height={14} /> {t('newReport')}
+        </Link>
       </div>
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+
+      <div className="card desktop-table" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="tw">
           <table>
             <thead>
@@ -687,20 +963,27 @@ function ReportsPage({ user, onlyReview = false }) {
             </thead>
             <tbody>
               {loading ? (
-                <tr>
-                  <td colSpan={9} className="mu" style={{ textAlign: 'center', padding: 28 }}>
-                    Loading reports...
-                  </td>
-                </tr>
+                Array.from({ length: 4 }).map((_, idx) => (
+                  <tr key={idx}>
+                    <td colSpan={9} style={{ padding: '10px 14px' }}>
+                      <div className="skel" style={{ height: 34 }} />
+                    </td>
+                  </tr>
+                ))
               ) : paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={9} style={{ textAlign: 'center', padding: 32 }}>
-                    <div className="mu" style={{ marginBottom: 10 }}>
+                  <td colSpan={9} className="empty-state">
+                    <div style={{ fontWeight: 600, color: 'var(--tx)', marginBottom: 4 }}>
                       {q || from || fieldId || crop !== 'All crops' || severity || status
-                        ? 'No reports match your current filters.'
+                        ? 'No matching reports'
                         : scope === 'mine'
-                          ? 'You haven’t submitted any reports yet.'
-                          : 'No reports found.'}
+                          ? 'No personal reports yet'
+                          : 'No reports found'}
+                    </div>
+                    <div className="sm mu" style={{ marginBottom: 14 }}>
+                      {q || from || fieldId || crop !== 'All crops' || severity || status
+                        ? 'Try adjusting or clearing your filters.'
+                        : 'Log a new crop photo to start AI-assisted scouting.'}
                     </div>
                     {q || from || fieldId || crop !== 'All crops' || severity || status ? (
                       <button type="button" className="btn s" onClick={handleReset}>
@@ -708,7 +991,7 @@ function ReportsPage({ user, onlyReview = false }) {
                       </button>
                     ) : (
                       <Link className="btn" to="/report/new">
-                        ＋ Submit a report
+                        <IconPlus width={14} height={14} /> Submit a report
                       </Link>
                     )}
                   </td>
@@ -717,15 +1000,15 @@ function ReportsPage({ user, onlyReview = false }) {
                 paginated.map((r) => (
                   <tr key={r.id} className="k" onClick={() => navigate(`/report/${r.id}`)}>
                     <td>
-                      {r.photoUrl ? <img className="th" src={r.photoUrl} alt="" /> : <span className="th" />}
+                      {r.photoUrl ? <ReportPhoto className="th" src={r.photoUrl} alt="" /> : <span className="th" />}
                     </td>
-                    <td style={{ fontWeight: 500 }}>{r.field?.name}</td>
+                    <td style={{ fontWeight: 600 }}>{r.field?.name}</td>
                     <td>{r.field?.crop}</td>
-                    <td>{r.diagnosis?.likelyCause || 'Pending'}</td>
+                    <td style={{ fontWeight: 500 }}>{r.diagnosis?.likelyCause || 'Pending'}</td>
                     <td><SeverityBadge n={r.severity} /></td>
                     <td><StatusBadge diagnosis={r.diagnosis} /></td>
                     <td>{r.scout?.name}</td>
-                    <td className="mu">
+                    <td className="mu" style={{ whiteSpace: 'nowrap' }}>
                       {new Date(r.createdAt).toLocaleString('en-US', {
                         month: 'short',
                         day: 'numeric',
@@ -733,7 +1016,7 @@ function ReportsPage({ user, onlyReview = false }) {
                         minute: '2-digit',
                       })}
                     </td>
-                    <td style={{ color: 'var(--f)', fontWeight: 600 }}>View</td>
+                    <td style={{ color: 'var(--f)', fontWeight: 600, whiteSpace: 'nowrap' }}>View →</td>
                   </tr>
                 ))
               )}
@@ -741,12 +1024,60 @@ function ReportsPage({ user, onlyReview = false }) {
           </table>
         </div>
       </div>
+
+      {/* Mobile-first card view */}
+      <div className="mobile-list">
+        {loading ? (
+          Array.from({ length: 3 }).map((_, idx) => (
+            <div key={idx} className="skel" style={{ height: 84 }} />
+          ))
+        ) : paginated.length === 0 ? (
+          <div className="card empty-state">
+            <div className="mu" style={{ marginBottom: 12 }}>
+              {q || from || fieldId || crop !== 'All crops' || severity || status
+                ? 'No reports match your current filters.'
+                : 'No reports found.'}
+            </div>
+            <Link className="btn" to="/report/new">
+              <IconPlus width={14} height={14} /> Submit a report
+            </Link>
+          </div>
+        ) : (
+          paginated.map((r) => (
+            <div key={r.id} className="mobile-report-card" onClick={() => navigate(`/report/${r.id}`)}>
+              {r.photoUrl ? (
+                <ReportPhoto src={r.photoUrl} alt="" style={{ width: 64, height: 64, borderRadius: 10, objectFit: 'cover', flexShrink: 0, background: 'var(--tint)' }} />
+              ) : (
+                <span style={{ width: 64, height: 64, borderRadius: 10, background: 'var(--tint)', flexShrink: 0 }} />
+              )}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                  <div style={{ fontWeight: 600, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {r.diagnosis?.likelyCause || 'Pending diagnosis'}
+                  </div>
+                  <SeverityBadge n={r.severity} />
+                </div>
+                <div className="sm mu" style={{ marginTop: 2 }}>
+                  {r.field?.name} · {r.field?.crop}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, gap: 8 }}>
+                  <StatusBadge diagnosis={r.diagnosis} />
+                  <span className="mu" style={{ fontSize: 11 }}>
+                    {new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
       {reports.length > 0 && (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, flexWrap: 'wrap', gap: 10 }}>
           <div className="sm mu">
             Showing {startIdx + 1}–{Math.min(startIdx + PAGE_SIZE, reports.length)} of {reports.length} reports
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
               type="button"
               className="btn s"
@@ -783,6 +1114,19 @@ function ReportsPage({ user, onlyReview = false }) {
   )
 }
 
+const CAT_KEYS = {
+  Insect: 'catInsect',
+  Disease: 'catDisease',
+  Weed: 'catWeed',
+  'Nutrient deficiency': 'catNutrient',
+  Other: 'catOther',
+  INSECT: 'catInsect',
+  DISEASE: 'catDisease',
+  WEED: 'catWeed',
+  NUTRIENT_DEFICIENCY: 'catNutrient',
+  OTHER: 'catOther',
+}
+
 function NewReportPage({ user, showToast }) {
   const { t, lang } = useLang()
   const [diagLang, setDiagLang] = useState(lang || 'en')
@@ -814,7 +1158,7 @@ function NewReportPage({ user, showToast }) {
           setDiagLang(lang || cfg.defaultInterfaceLang || 'en')
         }
       })
-      .catch(() => {})
+      .catch(() => { })
 
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -823,7 +1167,7 @@ function NewReportPage({ user, showToast }) {
             latitude: pos.coords.latitude.toFixed(4),
             longitude: pos.coords.longitude.toFixed(4),
           }),
-        () => {}
+        () => { }
       )
     }
   }, [user.id, lang])
@@ -849,18 +1193,18 @@ function NewReportPage({ user, showToast }) {
     setError('')
     try {
       await queueReport(user.id, {
-  photo: photo.blob,
-  fieldId,
-  fieldName: selectedField?.name,
-  pestCategory,
-  severity,
-  notes: notes.trim(),
-  lang: diagLang,
-  latitude: coords.latitude,
-  longitude: coords.longitude,
-})
+        photo: photo.blob,
+        fieldId,
+        fieldName: selectedField?.name,
+        pestCategory,
+        severity,
+        notes: notes.trim(),
+        lang: diagLang,
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+      })
       showToast('Report saved on this device. It will sync automatically when connected.')
-      syncReports(user.id).catch(() => {})
+      syncReports(user.id).catch(() => { })
       navigate('/reports')
     } catch (err) {
       setError(err.message)
@@ -879,13 +1223,20 @@ function NewReportPage({ user, showToast }) {
         </div>
       </div>
 
-      <form
-        className="g"
-        style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.35fr)', alignItems: 'start' }}
-        onSubmit={handleSubmit}
-      >
+      <form className="split-form" onSubmit={handleSubmit}>
         <div className="card">
-          <h3 style={{ marginBottom: 14 }}>1. Photo (required)</h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+            <h3>1. Photo (required)</h3>
+            {photo && (
+              <button
+                type="button"
+                onClick={() => setPhoto(null)}
+                style={{ border: 0, background: 'none', color: 'var(--hi)', fontSize: 12, fontWeight: 600, cursor: 'pointer', padding: 0 }}
+              >
+                Remove photo
+              </button>
+            )}
+          </div>
           <div
             className="drop"
             onDragOver={(e) => e.preventDefault()}
@@ -898,16 +1249,18 @@ function NewReportPage({ user, showToast }) {
               <img src={photo.previewUrl} alt="Preview" />
             ) : (
               <>
-                <span className="brand-mark" style={{ width: 44, height: 44, marginBottom: 12 }}>📷</span>
+                <span className="brand-mark" style={{ width: 46, height: 46, marginBottom: 12, borderRadius: 12 }}>
+                  <IconCamera width={22} height={22} />
+                </span>
                 <b>Take a photo or drop an image here</b>
-                <div className="mu sm" style={{ marginTop: 4 }}>JPG, PNG or WebP - max 5 MB</div>
+                <div className="mu sm" style={{ marginTop: 4 }}>JPG, PNG or WebP · max 5 MB</div>
               </>
             )}
           </div>
 
           <div className="g g2" style={{ marginTop: 12 }}>
             <label className="btn" style={{ margin: 0, cursor: 'pointer' }}>
-              Take photo
+              <IconCamera width={15} height={15} /> Take photo
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -927,11 +1280,10 @@ function NewReportPage({ user, showToast }) {
             </label>
           </div>
           <div className="mu" style={{ fontSize: 12, marginTop: 10 }}>
-            Photos are compressed before upload to save mobile data.
+            Photos are compressed automatically before upload to save mobile data.
           </div>
         </div>
 
-       {/* Right Card: Report Details */}
         <div className="card">
           <h3 style={{ marginBottom: 14 }}>2. Report details</h3>
 
@@ -956,7 +1308,7 @@ function NewReportPage({ user, showToast }) {
             AI Recommendation Language
             <select value={diagLang} onChange={(e) => setDiagLang(e.target.value)}>
               <option value="en">English</option>
-              <option value="tl">Tagalog / Filipino (Simple &amp; conversational)</option>
+              <option value="tl">Tagalog / Filipino</option>
             </select>
           </label>
 
@@ -974,9 +1326,11 @@ function NewReportPage({ user, showToast }) {
 
           <div style={{ marginTop: 16 }}>
             <label>Severity * (1 = low, 5 = critical)</label>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 8, marginTop: 6 }}>
+            <div className="sev-grid" style={{ marginTop: 6 }}>
               {[1, 2, 3, 4, 5].map((n) => {
                 const active = severity === n
+                const activeBg = n >= 4 ? 'var(--hi-bg)' : n === 3 ? 'var(--mo-bg)' : 'var(--tint)'
+                const activeColor = n >= 4 ? 'var(--hi)' : n === 3 ? 'var(--mo)' : 'var(--f)'
                 return (
                   <button
                     key={n}
@@ -985,15 +1339,16 @@ function NewReportPage({ user, showToast }) {
                     style={{
                       padding: '10px 6px',
                       borderRadius: 10,
-                      border: active ? '1.5px solid var(--f)' : '1px solid var(--border-strong)',
-                      background: active ? 'var(--tint)' : 'var(--surface)',
-                      color: active ? 'var(--f)' : 'var(--tx)',
+                      border: active ? `1.5px solid ${activeColor}` : '1px solid var(--border-strong)',
+                      background: active ? activeBg : 'var(--surface)',
+                      color: active ? activeColor : 'var(--tx)',
                       cursor: 'pointer',
                       textAlign: 'center',
+                      transition: 'all 0.15s ease',
                     }}
                   >
                     <div style={{ fontWeight: 700, fontSize: 15 }}>{n}</div>
-                    <div style={{ fontSize: 11, color: active ? 'var(--f)' : 'var(--mu)' }}>{SV[n]}</div>
+                    <div style={{ fontSize: 11, color: active ? activeColor : 'var(--mu)' }}>{SV[n]}</div>
                   </button>
                 )
               })}
@@ -1012,7 +1367,8 @@ function NewReportPage({ user, showToast }) {
           </label>
           <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <span className="b">
-              📍 {selectedField?.location || 'Field location'}
+              <IconPin width={13} height={13} />
+              {selectedField?.location || 'Field location'}
               {coords.latitude && coords.longitude ? ' · GPS pin attached' : ''}
             </span>
             <button
@@ -1059,6 +1415,8 @@ function ReportDetailPage({ user, showToast }) {
   const [editSeverity, setEditSeverity] = useState(3)
   const [editNotes, setEditNotes] = useState('')
   const [savingEdit, setSavingEdit] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const navigate = useNavigate()
 
   const load = useCallback(async () => {
@@ -1069,7 +1427,7 @@ function ReportDetailPage({ user, showToast }) {
   }, [id])
 
   useEffect(() => {
-    load().catch(err => showToast(err.message, true))
+    load().catch((err) => showToast(err.message, true))
   }, [load])
 
   async function handleSaveEdit(e) {
@@ -1107,19 +1465,35 @@ function ReportDetailPage({ user, showToast }) {
   }
 
   async function handleDelete() {
-    if (!window.confirm('Delete this report permanently?')) return
-    await apiFetch(`/reports/${id}`, { method: 'DELETE' })
-    showToast('Report deleted')
-    navigate('/reports')
+    setDeleting(true)
+    try {
+      await apiFetch(`/reports/${id}`, { method: 'DELETE' })
+      showToast('Report deleted')
+      navigate('/reports')
+    } catch (err) {
+      showToast(err.message, true)
+      setDeleting(false)
+      setConfirmDelete(false)
+    }
   }
 
-  if (!report) return <div className="mu">Loading report...</div>
+  if (!report) {
+    return (
+      <div className="g" style={{ gap: 16 }}>
+        <div className="skel" style={{ height: 80 }} />
+        <div className="split-detail">
+          <div className="skel" style={{ height: 380 }} />
+          <div className="skel" style={{ height: 380 }} />
+        </div>
+      </div>
+    )
+  }
 
   const diag = report.diagnosis
   const confPct = diag?.confidence != null ? Math.round(diag.confidence * 100) : 0
   const rawOut = diag?.rawResponse?.modelOutput || {}
   const canModify = user.role === 'ADMIN' || report.scoutId === user.id
-  const ipmSteps = formatIpmSteps(diag?.recommendedAction, lang)
+  const ipmSteps = formatIpmSteps(diag?.recommendedAction, diag?.rawResponse?.lang || lang)
   const shortCode = `R-${report.id.slice(0, 4).toUpperCase()}`
 
   return (
@@ -1142,7 +1516,7 @@ function ReportDetailPage({ user, showToast }) {
             <button
               type="button"
               className="btn s"
-              onClick={handleDelete}
+              onClick={() => setConfirmDelete(true)}
               style={{ color: 'var(--hi)', borderColor: 'var(--border-strong)' }}
             >
               Delete
@@ -1151,10 +1525,10 @@ function ReportDetailPage({ user, showToast }) {
         )}
       </div>
 
-      <div className="g" style={{ gridTemplateColumns: 'minmax(0, 1.05fr) minmax(0, 1fr)', alignItems: 'start' }}>
+      <div className="split-detail">
         <div className="card">
           {report.photoUrl && (
-            <img
+            <ReportPhoto
               src={report.photoUrl}
               alt="Report"
               style={{ width: '100%', maxHeight: 340, objectFit: 'cover', borderRadius: 12, marginBottom: 16 }}
@@ -1178,7 +1552,7 @@ function ReportDetailPage({ user, showToast }) {
                     className="sm mu"
                     style={{
                       fontSize: 12,
-                      color: (editNotes || '').length >= 480 ? 'var(--d, #dc2626)' : undefined,
+                      color: (editNotes || '').length >= 480 ? 'var(--hi)' : undefined,
                     }}
                   >
                     {(editNotes || '').length} / 500
@@ -1198,25 +1572,25 @@ function ReportDetailPage({ user, showToast }) {
             </form>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <span className="mu">Pest category</span>
                 <b>{CAT_LABEL[report.pestCategory] || report.pestCategory}</b>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <span className="mu">Severity</span>
                 <SeverityBadge n={report.severity} />
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <span className="mu">Scout</span>
                 <b>{report.scout?.name}</b>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <span className="mu">Date</span>
-                <b>{new Date(report.createdAt).toLocaleString()}</b>
+                <b style={{ textAlign: 'right' }}>{new Date(report.createdAt).toLocaleString()}</b>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <span className="mu">Location</span>
-                <b>
+                <b style={{ textAlign: 'right' }}>
                   {report.field?.location || 'Field'}
                   {report.latitude != null && report.longitude != null
                     ? ` · ${report.latitude.toFixed(2)}, ${report.longitude.toFixed(2)}`
@@ -1230,8 +1604,9 @@ function ReportDetailPage({ user, showToast }) {
             </div>
           )}
         </div>
+
         <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 8, flexWrap: 'wrap' }}>
             <h2>AI Diagnosis</h2>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               {canModify && diag?.status === 'COMPLETED' && (
@@ -1249,14 +1624,15 @@ function ReportDetailPage({ user, showToast }) {
                 style={{
                   background: 'var(--mo-bg)',
                   borderRadius: 12,
-                  padding: 28,
+                  padding: 24,
                   textAlign: 'center',
                   color: 'var(--mo)',
-                  fontSize: 28,
                   marginBottom: 14,
+                  display: 'flex',
+                  justifyContent: 'center',
                 }}
               >
-                ⚠
+                <IconAlert width={28} height={28} />
               </div>
               <p style={{ fontWeight: 500, margin: '0 0 8px' }}>
                 This photo does not look like a crop, pest, or plant disease. No diagnosis was generated.
@@ -1380,6 +1756,16 @@ function ReportDetailPage({ user, showToast }) {
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        open={confirmDelete}
+        title={`Delete report #${shortCode}?`}
+        message="This will permanently remove the report, its photo, and its AI diagnosis. This action cannot be undone."
+        confirmLabel="Delete report"
+        busy={deleting}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={handleDelete}
+      />
     </>
   )
 }
@@ -1393,11 +1779,15 @@ function FieldsPage({ user, showToast }) {
   const [location, setLocation] = useState('')
   const [editingId, setEditingId] = useState(null)
   const [editForm, setEditForm] = useState({ name: '', crop: 'Tomato', location: '' })
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deletingField, setDeletingField] = useState(false)
 
   const isAdmin = user?.role === 'ADMIN'
 
   const load = () => apiFetch('/fields').then((d) => setFields(d.fields || []))
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    load()
+  }, [])
 
   async function handleAdd(e) {
     e.preventDefault()
@@ -1423,14 +1813,18 @@ function FieldsPage({ user, showToast }) {
     }
   }
 
-  async function handleDelete(id) {
-    if (!window.confirm('Delete this field?')) return
+  async function handleDelete() {
+    if (!deleteTarget) return
+    setDeletingField(true)
     try {
-      await apiFetch(`/fields/${id}`, { method: 'DELETE' })
+      await apiFetch(`/fields/${deleteTarget.id}`, { method: 'DELETE' })
       showToast('Field deleted')
+      setDeleteTarget(null)
       load()
     } catch (err) {
       showToast(err.message, true)
+    } finally {
+      setDeletingField(false)
     }
   }
 
@@ -1444,124 +1838,220 @@ function FieldsPage({ user, showToast }) {
           <h1>{t('fields')}</h1>
           <div className="mu">{t('fieldsSub')}</div>
         </div>
-        <label style={{ width: 170 }}>
-          <span className="mu" style={{ fontSize: 11 }}>{t('crop')}</span>
-          <select value={cropFilter} onChange={(e) => setCropFilter(e.target.value)}>
-            <option value="All crops">{t('allCrops')}</option>
-            {CROPS.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-        </label>
+        <div className="header-controls">
+          <label style={{ width: 170 }}>
+            <span className="mu" style={{ fontSize: 11 }}>{t('crop')}</span>
+            <select value={cropFilter} onChange={(e) => setCropFilter(e.target.value)}>
+              <option value="All crops">{t('allCrops')}</option>
+              {CROPS.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
 
-      <div className="g" style={{ gridTemplateColumns: 'minmax(0, 1.8fr) minmax(0, 1fr)', alignItems: 'start' }}>
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-          <div className="tw">
-            <table>
-              <thead>
-                <tr>
-                  <th>FIELD</th>
-                  <th>CROP</th>
-                  <th>LOCATION</th>
-                  <th>REPORTS</th>
-                  <th>ADDED BY</th>
-                  <th>ACTIONS</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleFields.length === 0 ? (
+      <div className="split-detail">
+        <div style={{ minWidth: 0 }}>
+          {/* Desktop / Tablet Table */}
+          <div className="card desktop-table" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="tw">
+              <table>
+                <thead>
                   <tr>
-                    <td colSpan={6} className="mu" style={{ textAlign: 'center', padding: 28 }}>
-                      No fields registered yet.
-                    </td>
+                    <th>FIELD</th>
+                    <th>CROP</th>
+                    <th>LOCATION</th>
+                    <th>REPORTS</th>
+                    <th>ADDED BY</th>
+                    <th>ACTIONS</th>
                   </tr>
-                ) : (
-                  visibleFields.map((f) => {
-                    const isEditing = editingId === f.id
-                    return (
-                      <tr key={f.id}>
-                        <td style={{ fontWeight: 500 }}>
-                          {isEditing ? (
-                            <input
-                              value={editForm.name}
-                              onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                              style={{ margin: 0 }}
-                            />
-                          ) : (
-                            f.name
-                          )}
-                        </td>
-                        <td>
-                          {isEditing ? (
-                            <select
-                              value={editForm.crop}
-                              onChange={(e) => setEditForm({ ...editForm, crop: e.target.value })}
-                              style={{ margin: 0 }}
-                            >
-                              {CROPS.map((c) => <option key={c}>{c}</option>)}
-                            </select>
-                          ) : (
-                            f.crop
-                          )}
-                        </td>
-                        <td>
-                          {isEditing ? (
-                            <input
-                              value={editForm.location}
-                              onChange={(e) => setEditForm({ ...editForm, location: e.target.value })}
-                              style={{ margin: 0 }}
-                            />
-                          ) : (
-                            f.location || '—'
-                          )}
-                        </td>
-                        <td>{f._count?.reports ?? 0}</td>
-                        <td>{f.createdBy?.name || '—'}</td>
-                        <td>
-                          {isAdmin ? (
-                            isEditing ? (
-                              <div style={{ display: 'flex', gap: 6 }}>
-                                <button type="button" className="btn" style={{ padding: '5px 10px' }} onClick={() => handleUpdate(f.id)}>
-                                  Save
-                                </button>
-                                <button type="button" className="btn s" style={{ padding: '5px 10px' }} onClick={() => setEditingId(null)}>
-                                  Cancel
-                                </button>
-                              </div>
+                </thead>
+                <tbody>
+                  {visibleFields.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="mu" style={{ textAlign: 'center', padding: 28 }}>
+                        No fields registered yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    visibleFields.map((f) => {
+                      const isEditing = editingId === f.id
+                      return (
+                        <tr key={f.id}>
+                          <td style={{ fontWeight: 500 }}>
+                            {isEditing ? (
+                              <input
+                                value={editForm.name}
+                                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                                style={{ margin: 0, minWidth: 120 }}
+                              />
                             ) : (
-                              <div style={{ display: 'flex', gap: 10 }}>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingId(f.id)
-                                    setEditForm({ name: f.name, crop: f.crop, location: f.location || '' })
-                                  }}
-                                  style={{ border: 0, background: 'none', color: 'var(--f)', fontWeight: 600, cursor: 'pointer', padding: 0 }}
-                                >
-                                  Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDelete(f.id)}
-                                  style={{ border: 0, background: 'none', color: 'var(--hi)', fontWeight: 600, cursor: 'pointer', padding: 0 }}
-                                >
-                                  Delete
-                                </button>
-                              </div>
-                            )
-                          ) : (
-                            <span className="mu">Admin only</span>
-                          )}
-                        </td>
-                      </tr>
-                    )
-                  })
-                )}
-              </tbody>
-            </table>
+                              f.name
+                            )}
+                          </td>
+                          <td>
+                            {isEditing ? (
+                              <select
+                                value={editForm.crop}
+                                onChange={(e) => setEditForm({ ...editForm, crop: e.target.value })}
+                                style={{ margin: 0, minWidth: 100 }}
+                              >
+                                {CROPS.map((c) => <option key={c}>{c}</option>)}
+                              </select>
+                            ) : (
+                              f.crop
+                            )}
+                          </td>
+                          <td>
+                            {isEditing ? (
+                              <input
+                                value={editForm.location}
+                                onChange={(e) => setEditForm({ ...editForm, location: e.target.value })}
+                                style={{ margin: 0, minWidth: 120 }}
+                              />
+                            ) : (
+                              f.location || '—'
+                            )}
+                          </td>
+                          <td>{f._count?.reports ?? 0}</td>
+                          <td>{f.createdBy?.name || '—'}</td>
+                          <td>
+                            {isAdmin ? (
+                              isEditing ? (
+                                <div style={{ display: 'flex', gap: 6 }}>
+                                  <button type="button" className="btn" style={{ padding: '5px 10px' }} onClick={() => handleUpdate(f.id)}>
+                                    Save
+                                  </button>
+                                  <button type="button" className="btn s" style={{ padding: '5px 10px' }} onClick={() => setEditingId(null)}>
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <div style={{ display: 'flex', gap: 8 }}>
+                                  <button
+                                    type="button"
+                                    className="icon-btn"
+                                    aria-label="Edit field"
+                                    title="Edit field"
+                                    onClick={() => {
+                                      setEditingId(f.id)
+                                      setEditForm({ name: f.name, crop: f.crop, location: f.location || '' })
+                                    }}
+                                  >
+                                    <IconEdit width={15} height={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn danger"
+                                    aria-label="Delete field"
+                                    title="Delete field"
+                                    onClick={() => setDeleteTarget(f)}
+                                  >
+                                    <IconTrash width={15} height={15} />
+                                  </button>
+                                </div>
+                              )
+                            ) : (
+                              <span className="mu">Admin only</span>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Mobile Card List */}
+          <div className="mobile-list">
+            {visibleFields.length === 0 ? (
+              <div className="card empty-state">No fields registered yet.</div>
+            ) : (
+              visibleFields.map((f) => {
+                const isEditing = editingId === f.id
+                return (
+                  <div key={f.id} className="card" style={{ padding: 14 }}>
+                    {isEditing ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        <label>
+                          Field name
+                          <input
+                            value={editForm.name}
+                            onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                          />
+                        </label>
+                        <label>
+                          Crop
+                          <select
+                            value={editForm.crop}
+                            onChange={(e) => setEditForm({ ...editForm, crop: e.target.value })}
+                          >
+                            {CROPS.map((c) => <option key={c}>{c}</option>)}
+                          </select>
+                        </label>
+                        <label>
+                          Location
+                          <input
+                            value={editForm.location}
+                            onChange={(e) => setEditForm({ ...editForm, location: e.target.value })}
+                          />
+                        </label>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+                          <button type="button" className="btn s" onClick={() => setEditingId(null)}>
+                            Cancel
+                          </button>
+                          <button type="button" className="btn" onClick={() => handleUpdate(f.id)}>
+                            Save
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, fontSize: 15 }}>{f.name}</div>
+                          <div className="sm mu" style={{ marginTop: 2 }}>
+                            {f.crop} · {f.location || 'No location'}
+                          </div>
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
+                            <span className="b inf">{f._count?.reports ?? 0} reports</span>
+                            <span className="mu" style={{ fontSize: 11 }}>Added by {f.createdBy?.name || '—'}</span>
+                          </div>
+                        </div>
+                        {isAdmin && (
+                          <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              aria-label="Edit field"
+                              onClick={() => {
+                                setEditingId(f.id)
+                                setEditForm({ name: f.name, crop: f.crop, location: f.location || '' })
+                              }}
+                            >
+                              <IconEdit width={15} height={15} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-btn danger"
+                              aria-label="Delete field"
+                              onClick={() => setDeleteTarget(f)}
+                            >
+                              <IconTrash width={15} height={15} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })
+            )}
           </div>
         </div>
+
         <form className="card" onSubmit={handleAdd}>
           <h3>Add field</h3>
           <label style={{ marginTop: 14 }}>
@@ -1592,6 +2082,20 @@ function FieldsPage({ user, showToast }) {
           </button>
         </form>
       </div>
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title={`Delete field "${deleteTarget?.name || ''}"?`}
+        message={
+          (deleteTarget?._count?.reports ?? 0) > 0
+            ? `This field has ${deleteTarget._count.reports} linked report(s) and cannot be deleted until those reports are removed.`
+            : 'This will permanently remove the field from your cooperative list.'
+        }
+        confirmLabel="Delete field"
+        busy={deletingField}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+      />
     </>
   )
 }
@@ -1641,7 +2145,24 @@ function DashboardPage({ user }) {
       .finally(() => setLoading(false))
   }, [crop, from, to])
 
-  if (!data && loading) return <div className="mu">Loading dashboard...</div>
+  if (!data && loading) {
+    return (
+      <div className="g" style={{ gap: 16 }}>
+        <div className="skel" style={{ height: 84 }} />
+        <div className="g g3">
+          <div className="skel" style={{ height: 210 }} />
+          <div className="skel" style={{ height: 210 }} />
+          <div className="skel" style={{ height: 210 }} />
+        </div>
+        <div className="g g4">
+          <div className="skel" style={{ height: 110 }} />
+          <div className="skel" style={{ height: 110 }} />
+          <div className="skel" style={{ height: 110 }} />
+          <div className="skel" style={{ height: 110 }} />
+        </div>
+      </div>
+    )
+  }
 
   const summary = data?.summary || {
     totalReports: 0,
@@ -1655,10 +2176,10 @@ function DashboardPage({ user }) {
   const reports = data?.reports || []
 
   const dayMap = new Map()
-  ;[...reports].reverse().forEach((r) => {
-    const label = new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-    dayMap.set(label, (dayMap.get(label) || 0) + 1)
-  })
+    ;[...reports].reverse().forEach((r) => {
+      const label = new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      dayMap.set(label, (dayMap.get(label) || 0) + 1)
+    })
   const overTimeData = Array.from(dayMap.entries()).map(([date, count]) => ({ date, count }))
 
   const pestOrder = [
@@ -1681,7 +2202,6 @@ function DashboardPage({ user }) {
 
   const highCases = reports.filter((r) => r.severity >= 4).slice(0, 6)
 
-  // 5. Map markers (fields with coordinates or deterministic layout positions)
   const fieldMarkers = Array.from(
     new Map(
       reports.map((r, idx) => [
@@ -1706,7 +2226,7 @@ function DashboardPage({ user }) {
           <div className="mu">{isAdmin ? t('dashSubAdmin') : t('dashSubUser')}</div>
         </div>
 
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
+        <div className="header-controls">
           <label style={{ width: 150 }}>
             <span className="mu" style={{ fontSize: 11 }}>{t('crop')}</span>
             <select value={crop} onChange={(e) => setCrop(e.target.value)}>
@@ -1726,6 +2246,7 @@ function DashboardPage({ user }) {
           </label>
         </div>
       </div>
+
       <div className="g g3" style={{ marginBottom: 16 }}>
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -1736,7 +2257,7 @@ function DashboardPage({ user }) {
               </span>
             )}
           </div>
-          <div style={{ height: 170 }}>
+          <div className="mobile-chart-box" style={{ height: 170 }}>
             {overTimeData.length === 0 ? (
               <div className="mu sm" style={{ paddingTop: 60, textAlign: 'center' }}>No timeline data yet</div>
             ) : (
@@ -1744,15 +2265,24 @@ function DashboardPage({ user }) {
                 <AreaChart data={overTimeData} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
                   <defs>
                     <linearGradient id="scoutArea" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#1e5641" stopOpacity={0.22} />
-                      <stop offset="95%" stopColor="#1e5641" stopOpacity={0.02} />
+                      <stop offset="5%" stopColor="#2e8b66" stopOpacity={0.25} />
+                      <stop offset="95%" stopColor="#2e8b66" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e6ede8" />
-                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#5e7369' }} axisLine={false} tickLine={false} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#5e7369' }} axisLine={false} tickLine={false} />
-                  <Tooltip />
-                  <Area type="monotone" dataKey="count" stroke="#1e5641" strokeWidth={2.2} fill="url(#scoutArea)" />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
+                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--mu)' }} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--mu)' }} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    contentStyle={{
+                      background: 'var(--surface)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--tx)',
+                      borderRadius: 10,
+                    }}
+                    itemStyle={{ color: 'var(--tx)' }}
+                    labelStyle={{ color: 'var(--mu)', fontWeight: 600 }}
+                  />
+                  <Area type="monotone" dataKey="count" stroke="#2e8b66" strokeWidth={2.2} fill="url(#scoutArea)" />
                 </AreaChart>
               </ResponsiveContainer>
             )}
@@ -1761,13 +2291,23 @@ function DashboardPage({ user }) {
 
         <div className="card">
           <h3 style={{ marginBottom: 12 }}>{t('reportsByPest')}</h3>
-          <div style={{ height: 170 }}>
+          <div className="mobile-chart-box" style={{ height: 170 }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={byPestData} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
-                <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#5e7369' }} axisLine={false} tickLine={false} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#5e7369' }} axisLine={false} tickLine={false} />
-                <Tooltip cursor={{ fill: '#f1f5f2' }} />
-                <Bar dataKey="count" fill="#1e5641" radius={[6, 6, 6, 6]} maxBarSize={32} />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--mu)' }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--mu)' }} axisLine={false} tickLine={false} />
+                <Tooltip
+                  cursor={{ fill: 'var(--surface-alt)' }}
+                  contentStyle={{
+                    background: 'var(--surface)',
+                    borderColor: 'var(--border)',
+                    color: 'var(--tx)',
+                    borderRadius: 10,
+                  }}
+                  itemStyle={{ color: 'var(--tx)' }}
+                  labelStyle={{ color: 'var(--mu)', fontWeight: 600 }}
+                />
+                <Bar dataKey="count" fill="#2e8b66" radius={[6, 6, 6, 6]} maxBarSize={32} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -1778,7 +2318,7 @@ function DashboardPage({ user }) {
           {cropCounts.length === 0 ? (
             <div className="mu sm" style={{ paddingTop: 60, textAlign: 'center' }}>No crop reports yet</div>
           ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, height: 170 }}>
+            <div className="mobile-chart-box" style={{ display: 'flex', alignItems: 'center', gap: 12, height: 170 }}>
               <div style={{ width: '52%', height: '100%' }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
@@ -1794,7 +2334,15 @@ function DashboardPage({ user }) {
                         <Cell key={entry.name} fill={entry.color} />
                       ))}
                     </Pie>
-                    <Tooltip />
+                    <Tooltip
+                      contentStyle={{
+                        background: 'var(--surface)',
+                        borderColor: 'var(--border)',
+                        color: 'var(--tx)',
+                        borderRadius: 10,
+                      }}
+                      itemStyle={{ color: 'var(--tx)' }}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
@@ -1811,66 +2359,67 @@ function DashboardPage({ user }) {
           )}
         </div>
       </div>
+
       {isAdmin ? (
-        <div className="g" style={{ gridTemplateColumns: 'minmax(0, 1.55fr) minmax(0, 1fr)', marginBottom: 20 }}>
-          <div className="g g3">
-            <div className="card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="g split-detail" style={{ marginBottom: 20 }}>
+          <div className="g g3 mobile-kpi-grid">
+            <div className="card card-hover">
+              <div className="kpi-head">
                 <span className="cap mu">{t('totalReports')}</span>
-                <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>▤</span>
+                <span className="kpi-icon"><IconReports /></span>
               </div>
               <div className="kpi">{summary.totalReports}</div>
               <DeltaLabel value={deltas.totalReportsPct} suffix="%" />
             </div>
 
-            <div className="card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="card card-hover">
+              <div className="kpi-head">
                 <span className="cap mu">{t('activeScouts')}</span>
-                <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>☺</span>
+                <span className="kpi-icon"><IconUsers /></span>
               </div>
               <div className="kpi">{summary.activeScouts}</div>
               <DeltaLabel value={deltas.activeScoutsDiff} />
             </div>
 
-            <div className="card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="card card-hover">
+              <div className="kpi-head">
                 <span className="cap mu">HIGH-SEVERITY</span>
-                <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>⚠</span>
+                <span className="kpi-icon" style={{ background: 'var(--hi-bg)', color: 'var(--hi)' }}><IconAlert /></span>
               </div>
               <div className="kpi">{summary.highSeverity}</div>
               <DeltaLabel value={deltas.highSeverityDiff} invertColor />
             </div>
 
-            <div className="card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="card card-hover">
+              <div className="kpi-head">
                 <span className="cap mu">{t('avgConfidence')}</span>
-                <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>✓</span>
+                <span className="kpi-icon"><IconReview /></span>
               </div>
               <div className="kpi">{summary.avgConfidence}%</div>
               <DeltaLabel value={deltas.avgConfidenceDiff} suffix="%" />
             </div>
 
-            <div className="card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="card card-hover">
+              <div className="kpi-head">
                 <span className="cap mu">{t('lowConfidence')}</span>
-                <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>✦</span>
+                <span className="kpi-icon" style={{ background: 'var(--mo-bg)', color: 'var(--mo)' }}><IconAlert /></span>
               </div>
               <div className="kpi">{summary.lowConfidence}</div>
               <DeltaLabel value={deltas.lowConfidenceDiff} invertColor />
             </div>
 
-            <div className="card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="card card-hover">
+              <div className="kpi-head">
                 <span className="cap mu">{t('failedDiagnoses')}</span>
-                <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>↻</span>
+                <span className="kpi-icon" style={{ background: 'var(--hi-bg)', color: 'var(--hi)' }}><IconReports /></span>
               </div>
               <div className="kpi">{summary.failedDiagnoses}</div>
               <DeltaLabel value={deltas.failedDiagnosesDiff} invertColor />
             </div>
           </div>
 
-          <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
               <h3>{t('reportsMap')}</h3>
               <div style={{ display: 'flex', gap: 10, fontSize: 11 }}>
                 <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#1e6b47', marginRight: 4 }} />Low</span>
@@ -1878,17 +2427,7 @@ function DashboardPage({ user }) {
                 <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#dc2626', marginRight: 4 }} />High</span>
               </div>
             </div>
-            <div
-              style={{
-                flex: 1,
-                minHeight: 190,
-                borderRadius: 12,
-                background: 'linear-gradient(135deg, #dce8e1 0%, #e9f1ec 50%, #d4e3da 100%)',
-                position: 'relative',
-                overflow: 'hidden',
-                border: '1px solid var(--border)',
-              }}
-            >
+            <div className="reports-map-box">
               {fieldMarkers.map((m) => {
                 const dotColor = m.severity >= 4 ? '#dc2626' : m.severity === 3 ? '#eab308' : '#1e6b47'
                 const size = m.severity >= 4 ? 14 : 10
@@ -1911,7 +2450,7 @@ function DashboardPage({ user }) {
                 )
               })}
               {fieldMarkers.length === 0 && (
-                <div className="mu sm" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mu)', fontSize: 13 }}>
                   No field locations plotted yet
                 </div>
               )}
@@ -1919,54 +2458,55 @@ function DashboardPage({ user }) {
           </div>
         </div>
       ) : (
-        <div className="g g4" style={{ marginBottom: 20 }}>
-          <div className="card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="g g4 mobile-kpi-grid" style={{ marginBottom: 20 }}>
+          <div className="card card-hover">
+            <div className="kpi-head">
               <span className="cap mu">{t('totalReports')}</span>
-              <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>▤</span>
+              <span className="kpi-icon"><IconReports /></span>
             </div>
             <div className="kpi">{summary.totalReports}</div>
             <DeltaLabel value={deltas.totalReportsPct} suffix="%" />
           </div>
 
-          <div className="card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="card card-hover">
+            <div className="kpi-head">
               <span className="cap mu">{t('highSeverity')}</span>
-              <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>✦</span>
+              <span className="kpi-icon" style={{ background: 'var(--hi-bg)', color: 'var(--hi)' }}><IconAlert /></span>
             </div>
             <div className="kpi">{summary.highSeverity}</div>
             <DeltaLabel value={deltas.highSeverityDiff} invertColor />
           </div>
 
-          <div className="card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="card card-hover">
+            <div className="kpi-head">
               <span className="cap mu">{t('activeScouts')}</span>
-              <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>☺</span>
+              <span className="kpi-icon"><IconUsers /></span>
             </div>
             <div className="kpi">{summary.activeScouts}</div>
             <DeltaLabel value={deltas.activeScoutsDiff} />
           </div>
 
-          <div className="card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="card card-hover">
+            <div className="kpi-head">
               <span className="cap mu">{t('avgConfidence')}</span>
-              <span className="brand-mark" style={{ width: 28, height: 28, borderRadius: 8, fontSize: 13 }}>✓</span>
+              <span className="kpi-icon"><IconReview /></span>
             </div>
             <div className="kpi">{summary.avgConfidence}%</div>
             <DeltaLabel value={deltas.avgConfidenceDiff} suffix="%" />
           </div>
         </div>
       )}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8 }}>
         <h2>{t('highSeverityCases')}</h2>
         {isAdmin && (
-          <Link to="/reports" style={{ fontSize: 13, fontWeight: 600, color: 'var(--f)' }}>
+          <Link to="/reports" style={{ fontSize: 13, fontWeight: 600, color: 'var(--f)', whiteSpace: 'nowrap' }}>
             {t('viewAllReports')} →
           </Link>
         )}
       </div>
 
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+      <div className="card desktop-table" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="tw">
           <table>
             <thead>
@@ -1991,7 +2531,7 @@ function DashboardPage({ user }) {
               ) : (
                 highCases.map((r) => (
                   <tr key={r.id} className="k" onClick={() => navigate(`/report/${r.id}`)}>
-                    <td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
                       {new Date(r.createdAt).toLocaleString('en-US', {
                         month: 'short',
                         day: 'numeric',
@@ -2015,11 +2555,46 @@ function DashboardPage({ user }) {
           </table>
         </div>
       </div>
+
+      <div className="mobile-list">
+        {highCases.length === 0 ? (
+          <div className="card empty-state">No high-severity cases in this date range.</div>
+        ) : (
+          highCases.map((r) => (
+            <div key={r.id} className="mobile-report-card" onClick={() => navigate(`/report/${r.id}`)}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <b style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {r.diagnosis?.likelyCause || 'Pending'}
+                  </b>
+                  <SeverityBadge n={r.severity} />
+                </div>
+                <div className="sm mu" style={{ marginTop: 3 }}>
+                  {r.field?.name} ({r.field?.crop}) · Scout: {r.scout?.name}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 12 }}>
+                  <span className="mu">
+                    Confidence: {r.diagnosis?.confidence != null ? `${Math.round(r.diagnosis.confidence * 100)}%` : '—'}
+                  </span>
+                  <span style={{ color: 'var(--f)', fontWeight: 600 }}>Review →</span>
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
     </>
   )
 }
 
 function ProfilePage({ user }) {
+  const initials = (user.name || 'U')
+    .split(' ')
+    .map((s) => s[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase()
+
   return (
     <>
       <div className="page-header-card">
@@ -2028,7 +2603,19 @@ function ProfilePage({ user }) {
           <div className="mu">Account details and cooperative role</div>
         </div>
       </div>
-      <div className="card" style={{ maxWidth: 520 }}>
+      <div className="card" style={{ maxWidth: 560 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, paddingBottom: 18, marginBottom: 18, borderBottom: '1px solid var(--border)' }}>
+          <span className="user-avatar" style={{ width: 52, height: 52, fontSize: 18 }}>{initials}</span>
+          <div>
+            <div style={{ fontSize: 17, fontWeight: 700 }}>{user.name}</div>
+            <div style={{ marginTop: 4 }}>
+              <span className={`b ${user.role === 'ADMIN' ? 'inf' : ''}`}>
+                <i />
+                {user.role === 'ADMIN' ? 'Administrator' : 'Field Scout'}
+              </span>
+            </div>
+          </div>
+        </div>
         <div className="g g2">
           <div>
             <div className="cap mu">Full Name</div>
@@ -2040,7 +2627,7 @@ function ProfilePage({ user }) {
           </div>
           <div style={{ gridColumn: '1 / -1' }}>
             <div className="cap mu">Email</div>
-            <div style={{ fontWeight: 600, marginTop: 4 }}>{user.email}</div>
+            <div style={{ fontWeight: 600, marginTop: 4, wordBreak: 'break-all' }}>{user.email}</div>
           </div>
         </div>
       </div>
@@ -2161,16 +2748,17 @@ function UsersPage({ currentUser, showToast }) {
           <div className="mu">Create accounts, change roles, and control who can sign in</div>
         </div>
         <button type="button" className="btn" onClick={() => setShowCreate(true)}>
-          ＋ Create account
+          <IconPlus width={14} height={14} /> Create account
         </button>
       </div>
-      <div style={{ display: 'flex', gap: 12, marginBottom: 14, flexWrap: 'wrap', alignItems: 'end' }}>
+
+      <div className="header-controls" style={{ marginBottom: 14 }}>
         <input
           type="search"
           value={q}
           onChange={(e) => { setQ(e.target.value); setPage(1) }}
           placeholder="Search by name or email..."
-          style={{ flex: 1, minWidth: 240, margin: 0 }}
+          style={{ flex: 1, minWidth: 200, margin: 0 }}
         />
         <label style={{ width: 150 }}>
           <span className="mu" style={{ fontSize: 11 }}>Role</span>
@@ -2189,7 +2777,8 @@ function UsersPage({ currentUser, showToast }) {
           </select>
         </label>
       </div>
-      <div className="card" style={{ padding: 0, overflow: 'visible' }}>
+
+      <div className="card desktop-table" style={{ padding: 0, overflow: 'visible' }}>
         <div className="tw" style={{ overflow: 'visible' }}>
           <table>
             <thead>
@@ -2240,13 +2829,13 @@ function UsersPage({ currentUser, showToast }) {
                         {u.isActive ? (
                           <span className="b"><i />Active</span>
                         ) : (
-                          <span className="b" style={{ background: '#e5e7eb', color: '#4b5563' }}><i />Disabled</span>
+                          <span className="b" style={{ background: 'var(--surface-alt)', color: 'var(--mu)' }}><i />Disabled</span>
                         )}
                       </td>
-                      <td className="mu">
+                      <td className="mu" style={{ whiteSpace: 'nowrap' }}>
                         {new Date(u.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                       </td>
-                      <td className="mu">
+                      <td className="mu" style={{ whiteSpace: 'nowrap' }}>
                         {new Date(u.updatedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                       </td>
                       <td style={{ position: 'relative' }}>
@@ -2268,23 +2857,23 @@ function UsersPage({ currentUser, showToast }) {
                               position: 'absolute',
                               right: 14,
                               top: 38,
-                              width: 175,
+                              width: 185,
                               padding: 6,
                               zIndex: 40,
-                              boxShadow: '0 10px 25px rgba(0,0,0,0.12)',
+                              boxShadow: 'var(--shadow-lg)',
                             }}
                           >
                             <button
                               type="button"
                               onClick={() => handleToggleRole(u)}
-                              style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', border: 0, background: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13 }}
+                              style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', border: 0, background: 'none', color: 'var(--tx)', borderRadius: 8, cursor: 'pointer', fontSize: 13 }}
                             >
                               🛡 Change role ({u.role === 'ADMIN' ? 'User' : 'Admin'})
                             </button>
                             <button
                               type="button"
                               onClick={() => { setOpenMenuId(null); setResetUser(u); setNewPassword('') }}
-                              style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', border: 0, background: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13 }}
+                              style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', border: 0, background: 'none', color: 'var(--tx)', borderRadius: 8, cursor: 'pointer', fontSize: 13 }}
                             >
                               🔑 Reset password
                             </button>
@@ -2319,12 +2908,64 @@ function UsersPage({ currentUser, showToast }) {
           </table>
         </div>
       </div>
+
+      {/* Mobile User Cards */}
+      <div className="mobile-list">
+        {paginated.length === 0 ? (
+          <div className="card empty-state">No users match your filters.</div>
+        ) : (
+          paginated.map((u) => {
+            const initials = u.name.split(' ').map((s) => s[0]).join('').slice(0, 2).toUpperCase()
+            const isYou = u.id === currentUser.id
+            return (
+              <div key={u.id} className="card" style={{ padding: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <span className="user-avatar">{initials}</span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: 14 }}>
+                        {u.name} {isYou && <span className="mu sm">(you)</span>}
+                      </div>
+                      <div className="sm mu" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {u.email}
+                      </div>
+                    </div>
+                  </div>
+                  {u.isActive ? (
+                    <span className="b"><i />Active</span>
+                  ) : (
+                    <span className="b" style={{ background: 'var(--surface-alt)', color: 'var(--mu)' }}><i />Disabled</span>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+                  <button type="button" className="btn s" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => handleToggleRole(u)}>
+                    Role: {u.role === 'ADMIN' ? 'Admin → User' : 'User → Admin'}
+                  </button>
+                  <button type="button" className="btn s" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => { setResetUser(u); setNewPassword('') }}>
+                    Reset password
+                  </button>
+                  <button
+                    type="button"
+                    className={u.isActive ? 'btn d' : 'btn s'}
+                    style={{ padding: '6px 10px', fontSize: 12 }}
+                    onClick={() => handleToggleStatus(u)}
+                  >
+                    {u.isActive ? 'Disable' : 'Enable'}
+                  </button>
+                </div>
+              </div>
+            )
+          })
+        )}
+      </div>
+
       {filtered.length > 0 && (
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, flexWrap: 'wrap', gap: 10 }}>
           <div className="sm mu">
             Showing {startIdx + 1}–{Math.min(startIdx + PAGE_SIZE, filtered.length)} of {filtered.length} users
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button type="button" className="btn s" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} style={{ padding: '6px 11px' }}>‹</button>
             {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
               <button key={p} type="button" className={p === page ? 'btn' : 'btn s'} onClick={() => setPage(p)} style={{ padding: '6px 12px' }}>{p}</button>
@@ -2333,8 +2974,9 @@ function UsersPage({ currentUser, showToast }) {
           </div>
         </div>
       )}
+
       {showCreate && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}>
           <form className="card" style={{ width: '100%', maxWidth: 420 }} onSubmit={handleCreateUser}>
             <h3>Create account</h3>
             <label style={{ marginTop: 12 }}>
@@ -2346,14 +2988,14 @@ function UsersPage({ currentUser, showToast }) {
               <input type="email" value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} required />
             </label>
             <label style={{ marginTop: 12 }}>
-            Temporary password
-            <PasswordInput
-              value={createForm.password}
-              onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
-              required
-              minLength={6}
-            />
-          </label>
+              Temporary password
+              <PasswordInput
+                value={createForm.password}
+                onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
+                required
+                minLength={6}
+              />
+            </label>
             <label style={{ marginTop: 12 }}>
               Role
               <select value={createForm.role} onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}>
@@ -2368,8 +3010,9 @@ function UsersPage({ currentUser, showToast }) {
           </form>
         </div>
       )}
+
       {resetUser && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}>
           <form className="card" style={{ width: '100%', maxWidth: 400 }} onSubmit={handleResetPassword}>
             <h3>Reset password for {resetUser.name}</h3>
             <label style={{ marginTop: 12 }}>
@@ -2402,16 +3045,29 @@ function SettingsPage({ showToast }) {
     aiDiagnosisLang: 'same',
     allowRegistrations: true,
   })
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
 
-  useEffect(() => {
-    apiFetch('/admin/settings').then((d) => {
+  const loadSettings = useCallback(async () => {
+    setLoading(true)
+    setLoadError('')
+    try {
+      const d = await apiFetch('/admin/settings')
       if (d.settings) {
         setSaved(d.settings)
         setForm(d.settings)
       }
-    })
+    } catch (err) {
+      setLoadError(err.message || 'Settings service unavailable.')
+    } finally {
+      setLoading(false)
+    }
   }, [])
+
+  useEffect(() => {
+    loadSettings()
+  }, [loadSettings])
 
   async function handleSave() {
     setSaving(true)
@@ -2436,6 +3092,40 @@ function SettingsPage({ showToast }) {
     showToast('Changes discarded')
   }
 
+  if (loading && !saved) {
+    return (
+      <div className="g" style={{ gap: 16 }}>
+        <div className="skel" style={{ height: 80 }} />
+        <div className="skel" style={{ height: 180 }} />
+        <div className="g g2">
+          <div className="skel" style={{ height: 180 }} />
+          <div className="skel" style={{ height: 180 }} />
+        </div>
+      </div>
+    )
+  }
+
+  if (loadError && !saved) {
+    return (
+      <>
+        <div className="page-header-card">
+          <div>
+            <h1>Settings</h1>
+            <div className="mu">Control how the AI flags reports, who gets alerts, and how new users join</div>
+          </div>
+        </div>
+        <div className="card">
+          <div className="al d" role="alert" style={{ marginBottom: 14 }}>
+            Could not load settings: {loadError}
+          </div>
+          <button type="button" className="btn" onClick={loadSettings}>
+            Try again
+          </button>
+        </div>
+      </>
+    )
+  }
+
   return (
     <>
       <div className="page-header-card">
@@ -2450,6 +3140,7 @@ function SettingsPage({ showToast }) {
           </button>
         </div>
       </div>
+
       <div className="card" style={{ marginBottom: 16 }}>
         <h3>Low-confidence threshold</h3>
         <p className="sm mu" style={{ margin: '4px 0 16px' }}>
@@ -2457,7 +3148,7 @@ function SettingsPage({ showToast }) {
         </p>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 240 }}>
+          <div style={{ flex: 1, minWidth: 220 }}>
             <input
               type="range"
               min={10}
@@ -2480,20 +3171,21 @@ function SettingsPage({ showToast }) {
           </div>
         </div>
 
-        <div className="al" style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div className="al" style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span className="b mo">Low confidence</span>
           <span className="sm mu">
             At {form.lowConfidenceThreshold}%, reports scoring below {form.lowConfidenceThreshold}% confidence will automatically enter the AI Review queue.
           </span>
         </div>
       </div>
+
       <div className="g g2" style={{ marginBottom: 16 }}>
         <div className="card">
           <h3>Severity alert level</h3>
           <p className="sm mu" style={{ margin: '4px 0 14px' }}>
             Admins get an alert when a report reaches this severity or higher.
           </p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 8 }}>
+          <div className="sev-grid">
             {[1, 2, 3, 4, 5].map((n) => {
               const active = form.severityAlertLevel === n
               return (
@@ -2558,8 +3250,9 @@ function SettingsPage({ showToast }) {
           </label>
         </div>
       </div>
-      <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
-        <div>
+
+      <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: 220 }}>
           <h3>Allow new registrations</h3>
           <p className="sm mu" style={{ margin: '4px 0 0' }}>
             When off, the sign-up page is closed. Only admins can add people from Users, using Create account.
@@ -2615,6 +3308,14 @@ export default function App() {
   const [checking, setChecking] = useState(true)
   const [sessionError, setSessionError] = useState('')
   const [toastMsg, setToastMsg] = useState(null)
+  const [theme, setTheme] = useState(() => localStorage.getItem('scoutipm_theme') || 'light')
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem('scoutipm_theme', theme)
+  }, [theme])
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
 
   const showToast = (text, error = false) => {
     setToastMsg({ text, error })
@@ -2631,7 +3332,10 @@ export default function App() {
         setUser(d.user)
       })
       .catch((err) => {
-        if (err.invalidSession) { setToken(null); return }
+        if (err.invalidSession) {
+          setToken(null)
+          return
+        }
         setSessionError('Connect to load your account. Offline saving works only while the app stays open and signed in. Previously saved reports are still on this device.')
       })
       .finally(() => setChecking(false))
@@ -2643,13 +3347,15 @@ export default function App() {
   }
 
   if (checking) return <div style={{ padding: 32 }}>Loading ScoutIPM...</div>
-  if (!user && sessionError && getToken()) return (
-    <div className="card" style={{ margin: 32 }}>
-      <h2>Connection unavailable</h2>
-      <p role="status">{sessionError}</p>
-      <button className="btn" onClick={() => window.location.reload()}>Try again</button>
-    </div>
-  )
+  if (!user && sessionError && getToken()) {
+    return (
+      <div className="card" style={{ margin: 32 }}>
+        <h2>Connection unavailable</h2>
+        <p role="status">{sessionError}</p>
+        <button className="btn" onClick={() => window.location.reload()}>Try again</button>
+      </div>
+    )
+  }
 
   if (!user) {
     return (
@@ -2662,7 +3368,7 @@ export default function App() {
 
   return (
     <LangProvider>
-      <Shell user={user} onLogout={handleLogout} toastMsg={toastMsg} title="ScoutIPM">
+      <Shell user={user} onLogout={handleLogout} toastMsg={toastMsg} title="ScoutIPM" theme={theme} onToggleTheme={toggleTheme}>
         <OfflineReports key={user.id} user={user} />
         <Routes>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
