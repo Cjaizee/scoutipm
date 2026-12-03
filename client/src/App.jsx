@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, Link, useNavigate, useParams, useLocation } fr
 import { apiFetch, getToken, setToken } from './api.js'
 import ReportPhoto from './ReportPhoto.jsx'
 import OfflineReports from './OfflineReports.jsx'
+import ReportsMap from './components/ReportsMap.jsx'
 import { availableFields, queueReport, syncReports } from './offlineReports.js'
 import { LangProvider, useLang } from './i18n.jsx'
 import {
@@ -2202,21 +2203,6 @@ function DashboardPage({ user }) {
 
   const highCases = reports.filter((r) => r.severity >= 4).slice(0, 6)
 
-  const fieldMarkers = Array.from(
-    new Map(
-      reports.map((r, idx) => [
-        r.fieldId || r.id,
-        {
-          id: r.fieldId || r.id,
-          name: r.field?.name || 'Field',
-          location: r.field?.location || '',
-          severity: r.severity,
-          x: 20 + ((idx * 23) % 62),
-          y: 22 + ((idx * 31) % 56),
-        },
-      ])
-    ).values()
-  )
 
   return (
     <>
@@ -2427,34 +2413,7 @@ function DashboardPage({ user }) {
                 <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#dc2626', marginRight: 4 }} />High</span>
               </div>
             </div>
-            <div className="reports-map-box">
-              {fieldMarkers.map((m) => {
-                const dotColor = m.severity >= 4 ? '#dc2626' : m.severity === 3 ? '#eab308' : '#1e6b47'
-                const size = m.severity >= 4 ? 14 : 10
-                return (
-                  <div
-                    key={m.id}
-                    title={`${m.name}${m.location ? ` (${m.location})` : ''} · Severity ${m.severity}`}
-                    style={{
-                      position: 'absolute',
-                      left: `${m.x}%`,
-                      top: `${m.y}%`,
-                      width: size,
-                      height: size,
-                      borderRadius: '50%',
-                      background: dotColor,
-                      border: '2px solid #fff',
-                      boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
-                    }}
-                  />
-                )
-              })}
-              {fieldMarkers.length === 0 && (
-                <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mu)', fontSize: 13 }}>
-                  No field locations plotted yet
-                </div>
-              )}
-            </div>
+            <ReportsMap reports={reports} />
           </div>
         </div>
       ) : (

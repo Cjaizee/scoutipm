@@ -99,6 +99,22 @@
   background: linear-gradient(135deg, #13261e 0%, #193127 50%, #102019 100%);
 }
 
+[data-theme="dark"] .leaflet-tile-pane {
+  filter: brightness(0.82) contrast(1.06);
+}
+
+[data-theme="dark"] .leaflet-popup-content-wrapper,
+[data-theme="dark"] .leaflet-popup-tip {
+  background: var(--surface);
+  color: var(--tx);
+  border: 1px solid var(--border);
+}
+
+[data-theme="dark"] .leaflet-control-attribution {
+  background: rgba(18, 31, 25, 0.85) !important;
+  color: var(--mu) !important;
+}
+
 [data-theme="dark"] .btn.d:hover:not(:disabled) {
   background: #571d20;
 }
