@@ -495,19 +495,19 @@ From first field photo to first AI diagnosis, meet the people behind ScoutIPM.
 <table>
 <tr>
 <td align="center" width="33%">
-<a href="https://github.com/YOUR-HANDLE"><img src="team/carl.jpg" width="100" alt="Carl"></a><br>
-<b>Carl</b><br>
-<a href="https://github.com/YOUR-HANDLE">@your-handle</a><br>
+<a href="https://github.com/Cjaizee"><img src="https://github.com/Cjaizee.png?size=200" width="100" alt="Carl Cueto"></a><br>
+<b>Carl Cueto</b><br>
+<a href="https://github.com/Cjaizee">@Cjaizee</a><br>
 <sub>Full-stack &amp; AI</sub>
 </td>
 <td align="center" width="33%">
-<a href="https://github.com/YOUR-HANDLE"><img src="team/jl.jpg" width="100" alt="Mark John Loyd Ncinas"></a><br>
+<a href="https://github.com/loyditech"><img src="https://github.com/loyditech.png?size=200" width="100" alt="Mark John Loyd Ncinas"></a><br>
 <b>Mark John Loyd Ncinas (JL)</b><br>
-<a href="https://github.com/YOUR-HANDLE">@your-handle</a><br>
-<sub>Backend Developer</sub>
+<a href="https://github.com/loyditech">@loyditech</a><br>
+<sub>Full-stack &amp; Security </sub>
 </td>
 <td align="center" width="33%">
-<a href="https://github.com/Aiahtots"><img src="team/jc.jpg" width="100" alt="John Christian N. De Castro"></a><br>
+<a href="https://github.com/Aiahtots"><img src="https://github.com/Aiahtots.png?size=200" width="100" alt="John Christian N. De Castro"></a><br>
 <b>John Christian N. De Castro (JC)</b><br>
 <a href="https://github.com/Aiahtots">@Aiahtots</a><br>
 <sub>Frontend Developer</sub>
