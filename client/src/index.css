@@ -1315,29 +1315,63 @@ tr.k:hover {
 }
 
 @media (max-width: 640px) {
+  h1 {
+    font-size: 20px;
+  }
 
-  .g2.mobile-kpi-grid,
-  .g4.mobile-kpi-grid,
-  .g3.mobile-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .g2,
+  .g4 {
+    grid-template-columns: 1fr;
+  }
+
+  .page-header-card {
+    padding: 14px 16px;
     gap: 10px;
   }
 
-  .g2.mobile-kpi-grid .card,
-  .g4.mobile-kpi-grid .card,
-  .g3.mobile-kpi-grid .card {
-    padding: 12px 14px;
+  .header-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
   }
 
-  .g2.mobile-kpi-grid .kpi,
-  .g4.mobile-kpi-grid .kpi,
-  .g3.mobile-kpi-grid .kpi {
-    font-size: 22px;
-    margin-top: 6px;
+  /* Crop and Export button span full width */
+  .header-controls > label:first-child,
+  .header-controls > button {
+    grid-column: 1 / -1;
   }
 
-  .mobile-chart-box {
-    height: 140px !important;
+  /* If Clear dates is hidden, Report month spans full width so there's no awkward gap */
+  .header-controls > label:last-of-type:nth-child(4) {
+    grid-column: 1 / -1;
+  }
+
+  .header-controls > label,
+  .header-controls > button {
+    width: 100% !important;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .header-controls input[type="date"],
+  .header-controls input[type="month"],
+  .header-controls select {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-inline-size: 0 !important;
+    max-width: 100% !important;
+    padding: 7px 10px;
+    margin-top: 4px;
+    font-size: 13px;
+    box-sizing: border-box;
+  }
+
+  .card {
+    padding: 16px;
   }
 }
 
