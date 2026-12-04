@@ -2237,7 +2237,7 @@ function DeltaLabel({ value, suffix = '', invertColor = false }) {
   )
 }
 
-function DashboardPage({ user }) {
+function DashboardPage({ user, showToast }) {
   const { t, lang } = useLang()
   const navigate = useNavigate()
   const isAdmin = user?.role === 'ADMIN'
@@ -2245,6 +2245,10 @@ function DashboardPage({ user }) {
   const [crop, setCrop] = useState('All crops')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
+  const [exportMonth, setExportMonth] = useState(() => {
+    const now = new Date()
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  })
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -2289,6 +2293,73 @@ function DashboardPage({ user }) {
   const deltas = data?.deltas || {}
   const reports = data?.reports || []
 
+  function handleExportMonthlyCsv() {
+    const monthlyReports = reports.filter((r) => {
+      if (!r.createdAt) return false
+      const d = new Date(r.createdAt)
+      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+      return ym === exportMonth
+    })
+
+    if (!monthlyReports.length) {
+      showToast(t('noReportsForMonth'), true)
+      return
+    }
+
+    const headers = [
+      'Report ID',
+      'Date',
+      'Field',
+      'Crop',
+      'Scout',
+      'Category',
+      'Severity (1-5)',
+      'AI Diagnosis',
+      'Confidence (%)',
+      'AI Status',
+      'Latitude',
+      'Longitude',
+      'Notes',
+    ]
+
+    const escapeCsv = (val) => {
+      const str = String(val ?? '').replace(/"/g, '""')
+      return `"${str}"`
+    }
+
+    const rows = monthlyReports.map((r) => [
+      `R-${r.id.slice(0, 4).toUpperCase()}`,
+      new Date(r.createdAt).toLocaleDateString('en-CA'),
+      r.field?.name || '',
+      r.field?.crop || '',
+      r.scout?.name || '',
+      CAT_LABEL[r.pestCategory] || r.pestCategory || '',
+      r.severity ?? '',
+      r.diagnosis?.likelyCause || '',
+      r.diagnosis?.confidence != null ? Math.round(r.diagnosis.confidence * 100) : '',
+      r.diagnosis?.status || 'PENDING',
+      r.latitude ?? '',
+      r.longitude ?? '',
+      r.notes || '',
+    ])
+
+    const csvContent =
+      '\uFEFF' +
+      [headers.map(escapeCsv).join(','), ...rows.map((row) => row.map(escapeCsv).join(','))].join('\n')
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    const cropSlug = crop === 'All crops' ? 'all-crops' : crop.toLowerCase().replace(/\s+/g, '-')
+    link.href = url
+    link.download = `ScoutIPM-Monthly-Report-${exportMonth}-${cropSlug}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    showToast(t('exportSuccess'))
+  }
+
   const dayMap = new Map()
   ;[...reports].reverse().forEach((r) => {
     const label = new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
@@ -2332,37 +2403,52 @@ function DashboardPage({ user }) {
           <div className="mu">{isAdmin ? t('dashSubAdmin') : t('dashSubUser')}</div>
         </div>
 
-      <div className="header-controls">
-       <label style={{ width: 150 }}>
-         <span className="mu" style={{ fontSize: 11 }}>{t('crop')}</span>
-         <select value={crop} onChange={(e) => setCrop(e.target.value)}>
-           <option value="All crops">{t('allCrops')}</option>
-           {CROPS.map((c) => (
-             <option key={c} value={c}>{c}</option>
-           ))}
-         </select>
-       </label>
-       <label style={{ width: 145 }}>
-         <span className="mu" style={{ fontSize: 11 }}>{t('startDate')}</span>
-         <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-       </label>
-       <label style={{ width: 145 }}>
-         <span className="mu" style={{ fontSize: 11 }}>{t('endDate')}</span>
-         <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-       </label>
-       {(from || to) && (
-         <button
-           type="button"
-           className="btn s"
-           onClick={() => {
-             setFrom('')
-             setTo('')
-           }}
-         >
-           {t('clearDates')}
-         </button>
-       )}
-     </div>
+        <div className="header-controls">
+          <label style={{ width: 150 }}>
+            <span className="mu" style={{ fontSize: 11 }}>{t('crop')}</span>
+            <select value={crop} onChange={(e) => setCrop(e.target.value)}>
+              <option value="All crops">{t('allCrops')}</option>
+              {CROPS.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <label style={{ width: 145 }}>
+            <span className="mu" style={{ fontSize: 11 }}>{t('startDate')}</span>
+            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </label>
+          <label style={{ width: 145 }}>
+            <span className="mu" style={{ fontSize: 11 }}>{t('endDate')}</span>
+            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          </label>
+          {(from || to) && (
+            <button
+              type="button"
+              className="btn s"
+              onClick={() => {
+                setFrom('')
+                setTo('')
+              }}
+            >
+              {t('clearDates')}
+            </button>
+          )}
+          <label style={{ width: 155 }}>
+            <span className="mu" style={{ fontSize: 11 }}>{t('exportMonthLabel')}</span>
+            <input
+              type="month"
+              value={exportMonth}
+              onChange={(e) => setExportMonth(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="btn"
+            onClick={handleExportMonthlyCsv}
+          >
+            {t('exportCsvBtn')}
+          </button>
+        </div>
       </div>
 
       <div className="g g3" style={{ marginBottom: 16 }}>
@@ -2546,11 +2632,11 @@ function DashboardPage({ user }) {
           <div className="card" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
               <h3>{t('reportsMap')}</h3>
-           <div style={{ display: 'flex', gap: 10, fontSize: 11 }}>
-             <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#1e6b47', marginRight: 4 }} />{t('sev1')}</span>
-             <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#eab308', marginRight: 4 }} />{t('sev3')}</span>
-             <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#dc2626', marginRight: 4 }} />{t('sev4')}</span>
-           </div>
+              <div style={{ display: 'flex', gap: 10, fontSize: 11 }}>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#1e6b47', marginRight: 4 }} />{t('sev1')}</span>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#eab308', marginRight: 4 }} />{t('sev3')}</span>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#dc2626', marginRight: 4 }} />{t('sev4')}</span>
+              </div>
             </div>
             <ReportsMap
               reports={reports}
@@ -3575,9 +3661,9 @@ export default function App() {
     <LangProvider>
       <Shell user={user} onLogout={handleLogout} toastMsg={toastMsg} title="ScoutIPM" theme={theme} onToggleTheme={toggleTheme}>
         <OfflineReports key={user.id} user={user} />
-        <Routes>
+          <Routes>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/dashboard" element={<DashboardPage user={user} />} />
+          <Route path="/dashboard" element={<DashboardPage user={user} showToast={showToast} />} />
           <Route path="/reports" element={<ReportsPage user={user} />} />
           <Route path="/report/new" element={<NewReportPage user={user} showToast={showToast} />} />
           <Route path="/report/:id" element={<ReportDetailPage user={user} showToast={showToast} />} />
