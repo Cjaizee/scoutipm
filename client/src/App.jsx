@@ -2329,7 +2329,7 @@ function DeltaLabel({ value, suffix = '', invertColor = false }) {
   )
 }
 
-function DashboardPage({ user }) {
+function DashboardPage({ user, showToast }) {
   const { t, lang } = useLang()
   const navigate = useNavigate()
   const isAdmin = user?.role === 'ADMIN'
@@ -2337,6 +2337,10 @@ function DashboardPage({ user }) {
   const [crop, setCrop] = useState('All crops')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
+  const [exportMonth, setExportMonth] = useState(() => {
+    const now = new Date()
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  })
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -2381,6 +2385,73 @@ function DashboardPage({ user }) {
   const deltas = data?.deltas || {}
   const reports = data?.reports || []
   const alertIds = new Set((data?.monitoringAlerts || []).map((a) => a.id))
+
+  function handleExportMonthlyCsv() {
+    const monthlyReports = reports.filter((r) => {
+      if (!r.createdAt) return false
+      const d = new Date(r.createdAt)
+      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+      return ym === exportMonth
+    })
+
+    if (!monthlyReports.length) {
+      showToast(t('noReportsForMonth'), true)
+      return
+    }
+
+    const headers = [
+      'Report ID',
+      'Date',
+      'Field',
+      'Crop',
+      'Scout',
+      'Category',
+      'Severity (1-5)',
+      'AI Diagnosis',
+      'Confidence (%)',
+      'AI Status',
+      'Latitude',
+      'Longitude',
+      'Notes',
+    ]
+
+    const escapeCsv = (val) => {
+      const str = String(val ?? '').replace(/"/g, '""')
+      return `"${str}"`
+    }
+
+    const rows = monthlyReports.map((r) => [
+      `R-${r.id.slice(0, 4).toUpperCase()}`,
+      new Date(r.createdAt).toLocaleDateString('en-CA'),
+      r.field?.name || '',
+      r.field?.crop || '',
+      r.scout?.name || '',
+      CAT_LABEL[r.pestCategory] || r.pestCategory || '',
+      r.severity ?? '',
+      r.diagnosis?.likelyCause || '',
+      r.diagnosis?.confidence != null ? Math.round(r.diagnosis.confidence * 100) : '',
+      r.diagnosis?.status || 'PENDING',
+      r.latitude ?? '',
+      r.longitude ?? '',
+      r.notes || '',
+    ])
+
+    const csvContent =
+      '\uFEFF' +
+      [headers.map(escapeCsv).join(','), ...rows.map((row) => row.map(escapeCsv).join(','))].join('\n')
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    const cropSlug = crop === 'All crops' ? 'all-crops' : crop.toLowerCase().replace(/\s+/g, '-')
+    link.href = url
+    link.download = `ScoutIPM-Monthly-Report-${exportMonth}-${cropSlug}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    showToast(t('exportSuccess'))
+  }
 
   const dayMap = new Map()
     ;[...reports].reverse().forEach((r) => {
@@ -2455,6 +2526,21 @@ function DashboardPage({ user }) {
               {t('clearDates')}
             </button>
           )}
+          <label style={{ width: 155 }}>
+            <span className="mu" style={{ fontSize: 11 }}>{t('exportMonthLabel')}</span>
+            <input
+              type="month"
+              value={exportMonth}
+              onChange={(e) => setExportMonth(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="btn"
+            onClick={handleExportMonthlyCsv}
+          >
+            {t('exportCsvBtn')}
+          </button>
         </div>
       </div>
 
@@ -3790,9 +3876,9 @@ export default function App() {
     <LangProvider>
       <Shell user={user} onLogout={handleLogout} toastMsg={toastMsg} title="ScoutIPM" theme={theme} onToggleTheme={toggleTheme}>
         <OfflineReports key={user.id} user={user} />
-        <Routes>
+          <Routes>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/dashboard" element={<DashboardPage user={user} />} />
+          <Route path="/dashboard" element={<DashboardPage user={user} showToast={showToast} />} />
           <Route path="/reports" element={<ReportsPage user={user} />} />
           <Route path="/report/new" element={<NewReportPage user={user} showToast={showToast} />} />
           <Route path="/report/:id" element={<ReportDetailPage user={user} showToast={showToast} />} />

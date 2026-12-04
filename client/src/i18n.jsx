@@ -146,6 +146,11 @@ const STRINGS = {
     settingsSub: 'Control how the AI flags reports, who gets alerts, and how new users join',
     discard: 'Discard',
     saveChanges: 'Save changes',
+
+    exportMonthLabel: 'Report month',
+    exportCsvBtn: 'Export monthly CSV',
+    noReportsForMonth: 'No reports found for the selected month.',
+    exportSuccess: 'Monthly report exported.',
   },
   tl: {
     dashboard: 'Dashboard',
@@ -292,6 +297,10 @@ const STRINGS = {
     settingsSub: 'Kontrolin kung paano mina-markahan ng AI ang mga ulat at paano sumasali ang mga bagong user',
     discard: 'I-discard',
     saveChanges: 'I-save ang mga pagbabago',
+    exportMonthLabel: 'Buwan ng ulat',
+    exportCsvBtn: 'I-export ang buwanang CSV',
+    noReportsForMonth: 'Walang nakitang ulat para sa napiling buwan.',
+    exportSuccess: 'Na-export na ang buwanang ulat.',
   },
 }
 
