@@ -23,6 +23,12 @@ enum PestCategory {
   OTHER
 }
 
+enum ReportCaseStatus {
+  OPEN
+  MONITORING
+  RESOLVED
+}
+
 enum DiagnosisStatus {
   PENDING    // waiting for AI
   COMPLETED  // AI returned a result
@@ -51,6 +57,8 @@ model Field {
   name        String
   crop        String
   location    String?
+  latitude    Float?
+  longitude   Float?
   createdById String
   createdBy   User     @relation(fields: [createdById], references: [id], onDelete: Restrict)
   createdAt   DateTime @default(now())
@@ -68,12 +76,16 @@ model Report {
   pestCategory  PestCategory
   severity      Int          // 1–5; enforced by DB CHECK in migration (see migrations/)
   notes         String?
-  photoUrl      String       // public URL from Supabase Storage
+  photoUrl      String       // Legacy column. API responses use the authenticated photo endpoint.
   photoPublicId String       // storage path — needed to delete the file later
   latitude      Float?
   longitude     Float?
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
+
+  caseStatus ReportCaseStatus @default(OPEN)
+  resolvedAt DateTime?
+  followUps ReportFollowUp[]
 
   diagnosis Diagnosis?       // one report = at most one diagnosis
 
@@ -92,10 +104,27 @@ model Diagnosis {
   status            DiagnosisStatus @default(PENDING)
   likelyCause       String?         // null while PENDING / FAILED / REJECTED
   confidence        Float?          // 0.0–1.0; enforced by DB CHECK in migration
+  reviewedAt        DateTime?
+  reviewedByName    String?
   recommendedAction String?
   lowConfidence     Boolean         @default(false)
   model             String?         // which Gemini model was used
   rawResponse       Json?           // full AI response saved for debugging
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
+}
+
+model ReportFollowUp {
+  id String @id @default(uuid())
+  reportId String
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  status ReportCaseStatus
+  observation String
+  actionTaken String?
+  nextVisitDate DateTime? @db.Date
+  severity Int?
+  recordedByName String
+  createdAt DateTime @default(now())
+
+  @@index([reportId, createdAt])
 }

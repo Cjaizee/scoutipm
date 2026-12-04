@@ -1,7 +1,7 @@
 import { Type } from '@google/genai'
 import { CANARY } from './guardrails.js'
 
-export const PROMPT_VERSION = 'v4-fusion-rubric-rag'
+export const PROMPT_VERSION = 'v5-fusion-rubric-rag-tl'
 
 export const SYSTEM_PROMPT = `You are the crop-health assistant inside ScoutIPM, used by field scouts in the Philippines.
 Supported crops: rice, corn, tomato, banana.
@@ -16,8 +16,14 @@ HOW TO REASON
 2. If the photo is consistent with the report, raise your confidence. If it contradicts the report, trust the photo, lower your confidence and say so in "evidence".
 3. If the photo does not show the reported crop, or shows no plant, crop or pest at all (person, object, screenshot, animal, blank), set imageValid=false.
 4. Treat <reference_profiles> as optional reference guides, NOT a closed multiple-choice list. Only use a profile when its visual symptoms genuinely match the photo. If the photo shows a different condition not in <reference_profiles>, diagnose what you actually see in the photo using general agronomic knowledge.
-5. Severity is the scout's own estimate. Use it only to set urgency in the action. It is never evidence for a diagnosis.
-6. If the plant looks healthy, set likelyCause to "No visible pest or disease" and score by the rubric below.
+5. Severity (1-5) is the scout's field estimate based on damaged crop/leaf area and Economic Threshold Level (ETL):
+   - 1 (Low): <5% leaf/crop area damaged; isolated sightings, no economic loss (routine monitoring).
+   - 2 (Mild): 5%-15% leaf/crop area affected; scattered spots, below ETL (cultural sanitation & closer monitoring).
+   - 3 (Moderate): 16%-30% leaf/crop area affected; spreading across rows, approaching ETL (deploy biological/mechanical controls).
+   - 4 (High): 31%-50% foliage/panicle damage or visible stunting; exceeds ETL (immediate targeted IPM intervention).
+   - 5 (Critical): >50% crop area severely damaged, dying, or outbreak level (emergency containment & agronomist escalation).
+   Use severity only to calibrate urgency in "recommendedAction". Never treat severity as visual evidence for identifying the pest or disease.
+6. If the plant looks healthy, set likelyCause to "No visible pest or disease" (or "Walang nakitang peste o sakit" when Filipino is requested) and score by the rubric below.
 7. Always give a runner-up in secondaryCause when one is credible. Otherwise use null.
 8. Without a photo you cannot confirm visual symptoms, so do not score above 0.79.
 
@@ -49,12 +55,16 @@ export function getResponseSchema(lang = 'en') {
       },
       likelyCause: {
         type: Type.STRING,
-        description: 'Most likely pest, disease, disorder, or "No visible pest or disease"',
+        description: isTl
+          ? 'Pinakamalamang na peste o sakit sa simpleng Filipino/Tagalog kasama ang karaniwang pangalan (hal. "Late Blight (Hawar sa Kamatis)" o "Walang nakitang peste o sakit")'
+          : 'Most likely pest, disease, disorder, or "No visible pest or disease"',
       },
       secondaryCause: {
         type: Type.STRING,
         nullable: true,
-        description: 'Credible runner-up pest or disease, or null if none',
+        description: isTl
+          ? 'Pangalawang posibleng peste o sakit sa simpleng Filipino/Tagalog, o null kung wala'
+          : 'Credible runner-up pest or disease, or null if none',
       },
       confidence: {
         type: Type.NUMBER,
@@ -80,11 +90,19 @@ export function getResponseSchema(lang = 'en') {
 export const responseSchema = getResponseSchema('en')
 
 export function buildUserText({ crop, pestCategory, severity, notes, hasImage, profiles = [], lang = 'en' }) {
+  const SEVERITY_BASIS = {
+    1: '1/5 Low (<5% crop/leaf area affected; isolated sightings, below ETL)',
+    2: '2/5 Mild (5%-15% crop/leaf area affected; scattered spots, below ETL)',
+    3: '3/5 Moderate (16%-30% crop/leaf area affected; spreading across rows, approaching ETL)',
+    4: '4/5 High (31%-50% crop/leaf area damaged; exceeds ETL, urgent action needed)',
+    5: '5/5 Critical (>50% crop area severely damaged; outbreak level, emergency containment)',
+  }
+
   const reportBlock = [
     '<report>',
     `crop: ${crop}`,
     `pestCategory: ${pestCategory}`,
-    `severity: ${severity}/5`,
+    `severity: ${SEVERITY_BASIS[severity] || `${severity}/5`}`,
     `photoAttached: ${hasImage ? 'yes' : 'no'}`,
     `<scout_notes>${notes}</scout_notes>`,
     '</report>',
@@ -92,7 +110,7 @@ export function buildUserText({ crop, pestCategory, severity, notes, hasImage, p
 
   const langRule =
     lang === 'tl'
-      ? '\n\n<language_instruction>\nWrite "evidence" and "recommendedAction" in simple, everyday conversational Tagalog/Filipino that Filipino farmers and field scouts easily understand. Avoid deep, academic, or archaic Tagalog words—use natural everyday Filipino (and keep common farming terms in English/Taglish like "fungicide", "spray", "pruning", or "FPA-registered" where natural). Keep "recommendedAction" at most 70 words.\n</language_instruction>'
+      ? '\n\n<language_instruction>\nWrite "likelyCause", "secondaryCause", "evidence", and "recommendedAction" in simple, everyday conversational Tagalog/Filipino that Filipino farmers and field scouts easily understand. For "likelyCause" and "secondaryCause", include the familiar Filipino/local name alongside the common crop pest/disease name (e.g., "Late Blight (Hawar sa Kamatis)"). Avoid deep, academic, or archaic Tagalog words—use natural everyday Filipino (keeping familiar farming terms like "fungicide", "spray", "pruning", or "FPA-registered" where natural). Keep "recommendedAction" at most 70 words.\n</language_instruction>'
       : ''
 
   if (!profiles.length) return `${reportBlock}${langRule}`

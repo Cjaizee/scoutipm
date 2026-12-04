@@ -1,3 +1,4 @@
+import { sessionVersion } from './session.js'
 import jwt from 'jsonwebtoken'
 import { prisma } from '../config/prisma.js'
 
@@ -24,17 +25,19 @@ export async function requireAuth(req, res, next) {
         email: true,
         role: true,
         isActive: true,
+        passwordHash: true,
         createdAt: true,
       },
     })
 
-    if (!user || !user.isActive) {
+    if (!user || !user.isActive || payload.version !== sessionVersion(user.passwordHash)) {
       return res.status(401).json({
         error: { code: 'UNAUTHORIZED', message: 'Invalid session or user account deactivated.' },
       })
     }
 
-    req.user = user
+    const { passwordHash, ...profile } = user
+    req.user = profile
     next()
   } catch (err) {
     if (err.name === 'TokenExpiredError') {

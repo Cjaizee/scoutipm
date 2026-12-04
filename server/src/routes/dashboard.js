@@ -3,9 +3,13 @@ import { reportVisibilityWhere, privateResponse } from '../middleware/reportVisi
 import { prisma } from '../config/prisma.js'
 import { requireAuth } from '../middleware/auth.js'
 
+import { getSettings } from '../config/settingsStore.js'
+import { caseAttention } from '../config/caseAttention.js'
+import { withReportPhoto } from '../config/reportPhotos.js'
+
 const router = Router()
 
-function summarize(reports) {
+function summarize(reports, settings) {
   const completed = reports.filter((r) => r.diagnosis?.status === 'COMPLETED')
   const avgConfidence = completed.length
     ? Math.round(
@@ -16,10 +20,10 @@ function summarize(reports) {
 
   return {
     totalReports: reports.length,
-    highSeverity: reports.filter((r) => r.severity >= 4).length,
+    highSeverity: reports.filter((r) => r.severity >= settings.severityAlertLevel).length,
     activeScouts: new Set(reports.map((r) => r.scoutId)).size,
     avgConfidence,
-    lowConfidence: completed.filter((r) => r.diagnosis?.lowConfidence).length,
+    lowConfidence: completed.filter(({ diagnosis }) => diagnosis.confidence == null || diagnosis.confidence < settings.lowConfidenceThreshold / 100).length,
     failedDiagnoses: reports.filter((r) => r.diagnosis?.status === 'FAILED').length,
   }
 }
@@ -27,7 +31,10 @@ function summarize(reports) {
 router.get('/', requireAuth, privateResponse, async (req, res, next) => {
   try {
     const { crop, from, to } = req.query
-    const baseWhere = reportVisibilityWhere(req.user)
+    const baseWhere = {
+      ...reportVisibilityWhere(req.user),
+      diagnosis: { isNot: { status: 'REJECTED' } },
+    }
     if (crop && crop !== 'All crops') baseWhere.field = { crop: String(crop) }
     
     if (req.user.role !== 'ADMIN') {
@@ -55,6 +62,7 @@ router.get('/', requireAuth, privateResponse, async (req, res, next) => {
         }
       }
     }
+    
 
     const [reports, prevReports] = await Promise.all([
       prisma.report.findMany({
@@ -63,6 +71,14 @@ router.get('/', requireAuth, privateResponse, async (req, res, next) => {
           scout: { select: { id: true, name: true } },
           field: { select: { id: true, name: true, crop: true, location: true } },
           diagnosis: true,
+          ...(req.user.role === 'ADMIN' ? {
+            followUps: {
+              where: { severity: { not: null } },
+              orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+              take: 2,
+              select: { severity: true },
+            },
+          } : {}),
         },
         orderBy: { createdAt: 'desc' },
       }),
@@ -74,8 +90,9 @@ router.get('/', requireAuth, privateResponse, async (req, res, next) => {
         : Promise.resolve(null),
     ])
 
-    const summary = summarize(reports)
-    const prevSummary = prevReports ? summarize(prevReports) : null
+    const settings = getSettings()
+    const summary = summarize(reports, settings)
+    const prevSummary = prevReports ? summarize(prevReports, settings) : null
 
     const deltas = prevSummary
       ? {
@@ -92,10 +109,19 @@ router.get('/', requireAuth, privateResponse, async (req, res, next) => {
         }
       : null
 
+    const monitoringAlerts = req.user.role === 'ADMIN'
+      ? reports.flatMap(report => {
+          const attention = caseAttention(report, settings.severityAlertLevel)
+          return attention ? [{ id: report.id, fieldName: report.field.name, ...attention }] : []
+        })
+      : []
+
     res.json({
+      severityAlertLevel: settings.severityAlertLevel,
       summary,
       deltas,
-      reports,
+      monitoringAlerts,
+      reports: reports.map(({ followUps, ...report }) => withReportPhoto(report, settings)),
     })
   } catch (err) {
     next(err)

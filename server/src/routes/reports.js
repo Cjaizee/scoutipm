@@ -1,17 +1,24 @@
 import { Router } from 'express'
 import { reportVisibilityWhere, privateResponse } from '../middleware/reportVisibility.js'
+import { getSettings } from '../config/settingsStore.js'
+import { validatePhoto } from '../validators/photo.js'
+import { withReportPhoto, failureCode } from '../config/reportPhotos.js'
 import multer from 'multer'
 import crypto from 'crypto'
 import { z } from 'zod'
 import { prisma } from '../config/prisma.js'
 import { supabase } from '../config/supabase.js'
-import { requireAuth, requireOwnerOrAdmin } from '../middleware/auth.js'
+import { requireAuth, requireAdmin, requireOwnerOrAdmin } from '../middleware/auth.js'
 import { diagnoseLimiter } from '../middleware/rateLimiter.js'
 import { AppError } from '../middleware/errorHandler.js'
 import { diagnoseReport } from '../../services/aiService.js'
 
 const router = Router()
 const BUCKET = process.env.SUPABASE_BUCKET || 'report-photos'
+
+function sendReport(res, report) {
+  res.json({ report: withReportPhoto(report) })
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -35,6 +42,12 @@ const CATEGORY_MAP = {
   OTHER: 'OTHER',
 }
 
+const coordinate = limit => z.preprocess(
+  value => typeof value === 'string' && !value.trim() ? null : value,
+  z.union([z.number(), z.string().trim().min(1).pipe(z.coerce.number())])
+    .pipe(z.number().min(-limit).max(limit)).nullish()
+)
+
 const createReportSchema = z.object({
   clientRequestId: z.string().uuid().optional(),
   fieldId: z.string().uuid('Invalid field selection'),
@@ -48,9 +61,11 @@ const createReportSchema = z.object({
   }),
   severity: z.coerce.number().int().min(1).max(5),
   notes: z.string().trim().max(500).optional().nullable(),
-  latitude: z.coerce.number().min(-90).max(90).optional().nullable(),
-  longitude: z.coerce.number().min(-180).max(180).optional().nullable(),
+  latitude: coordinate(90),
+  longitude: coordinate(180),
   lang: z.enum(['en', 'tl']).optional(),
+}).refine(data => (data.latitude == null) === (data.longitude == null), {
+  message: 'Provide both latitude and longitude or leave both empty.',
 })
 
 const updateReportSchema = z.object({
@@ -103,12 +118,12 @@ async function executeAndSaveDiagnosis({ reportId, crop, pestCategory, severity,
       },
     })
   } catch (err) {
-    console.error(`[AI Diagnosis Failed] reportId=${reportId}:`, err.message)
+    console.error(`[AI Diagnosis Failed] reportId=${reportId}:`, failureCode(err))
     return await prisma.diagnosis.update({
       where: { reportId },
       data: {
         status: 'FAILED',
-        rawResponse: { error: err.message },
+        rawResponse: { code: failureCode(err) },
       },
     })
   }
@@ -152,7 +167,26 @@ router.get('/', requireAuth, privateResponse, async (req, res, next) => {
       orderBy: { createdAt: 'desc' },
     })
 
-    res.json({ reports })
+    const settings = getSettings()
+    res.json({ reports: reports.map(report => withReportPhoto(report, settings)) })
+  } catch (err) {
+    next(err)
+  }
+})
+
+router.get('/:id/photo', privateResponse, requireAuth, async (req, res, next) => {
+  try {
+    const report = await prisma.report.findFirst({
+      where: { AND: [{ id: req.params.id }, reportVisibilityWhere(req.user)] },
+      select: { photoPublicId: true },
+    })
+    if (!report?.photoPublicId) throw new AppError(404, 'NOT_FOUND', 'Photo not found.')
+
+    const { data, error } = await supabase.storage.from(BUCKET).download(report.photoPublicId)
+    if (error || !data || !['image/jpeg', 'image/png', 'image/webp'].includes(data.type)) {
+      throw new AppError(502, 'STORAGE_ERROR', 'Could not retrieve report photo.')
+    }
+    res.type(data.type).send(Buffer.from(await data.arrayBuffer()))
   } catch (err) {
     next(err)
   }
@@ -169,14 +203,14 @@ router.get('/:id', requireAuth, privateResponse, async (req, res, next) => {
     })
     // Same response for a missing report and one this account cannot view.
     if (!report) throw new AppError(404, 'NOT_FOUND', 'Report not found.')
-    res.json({ report })
+    sendReport(res, report)
   } catch (err) {
     next(err)
   }
 })
 
 // POST /api/reports
-router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (req, res, next) => {
+router.post('/', requireAuth, privateResponse, diagnoseLimiter, upload.single('photo'), async (req, res, next) => {
   let clientRequestId
   let uploadedPath
   try {
@@ -190,12 +224,13 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
       const existing = await prisma.report.findUnique({ where: { id: clientRequestId }, include: reportInclude })
       if (existing) {
         if (existing.scoutId !== req.user.id) throw new AppError(409, 'CONFLICT', 'This submission ID cannot be used.')
-        return res.json({ report: existing })
+        return sendReport(res, existing)
       }
     }
     const field = await prisma.field.findUnique({ where: { id: parsed.fieldId } })
     if (!field) throw new AppError(404, 'NOT_FOUND', 'Selected field does not exist.')
 
+    await validatePhoto(req.file)
     const ext = req.file.mimetype === 'image/png' ? 'png' : req.file.mimetype === 'image/webp' ? 'webp' : 'jpg'
     const storagePath = `${req.user.id}/${Date.now()}-${crypto.randomUUID()}.${ext}`
 
@@ -203,6 +238,7 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
       .from(BUCKET)
       .upload(storagePath, req.file.buffer, {
         contentType: req.file.mimetype,
+        cacheControl: '0',
         upsert: false,
       })
 
@@ -212,8 +248,6 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
 
     uploadedPath = storagePath
 
-    const { data: publicUrlData } = supabase.storage.from(BUCKET).getPublicUrl(storagePath)
-
     const report = await prisma.report.create({
       data: {
         ...(clientRequestId ? { id: clientRequestId } : {}),
@@ -222,7 +256,7 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
         pestCategory: parsed.pestCategory,
         severity: parsed.severity,
         notes: parsed.notes || null,
-        photoUrl: publicUrlData.publicUrl,
+        photoUrl: '',
         photoPublicId: storagePath,
         latitude: parsed.latitude ?? null,
         longitude: parsed.longitude ?? null,
@@ -243,9 +277,7 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
     image: { buffer: req.file.buffer, mimeType: req.file.mimetype },
   })
 
-    res.status(201).json({
-      report: { ...report, diagnosis },
-    })
+    sendReport(res.status(201), { ...report, diagnosis })
   } catch (err) {
     // A retry racing with the original upload must return the same report.
     if (clientRequestId && err.code === 'P2002') {
@@ -254,7 +286,7 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
           where: { id: clientRequestId, scoutId: req.user.id }, include: reportInclude,
         })
         if (uploadedPath) await supabase.storage.from(BUCKET).remove([uploadedPath])
-        if (existing) return res.json({ report: existing })
+        if (existing) return sendReport(res, existing)
       } catch (lookupError) { return next(lookupError) }
     }
     next(err)
@@ -265,6 +297,7 @@ router.post('/', requireAuth, diagnoseLimiter, upload.single('photo'), async (re
 router.post(
   '/:id/retry',
   requireAuth,
+  privateResponse,
   diagnoseLimiter,
   requireOwnerOrAdmin(async (req) => {
     const r = await prisma.report.findUnique({ where: { id: req.params.id }, select: { scoutId: true } })
@@ -281,7 +314,7 @@ router.post(
       await prisma.diagnosis.upsert({
         where: { reportId: report.id },
         create: { reportId: report.id, status: 'PENDING' },
-        update: { status: 'PENDING' },
+        update: { status: 'PENDING', reviewedAt: null, reviewedByName: null },
       })
 
       const { data: blob, error: dlError } = await supabase.storage
@@ -303,17 +336,47 @@ router.post(
         image: { buffer, mimeType: blob.type || 'image/jpeg' },
       })
 
-      res.json({ report: { ...report, diagnosis } })
+      sendReport(res, { ...report, diagnosis })
     } catch (err) {
       next(err)
     }
   }
 )
 
+router.post('/:id/review', requireAuth, requireAdmin, privateResponse, async (req, res, next) => {
+  try {
+    const { updatedAt } = z.object({ updatedAt: z.string().datetime() }).parse(req.body)
+    const report = await prisma.report.findUnique({
+      where: { id: req.params.id },
+      include: reportInclude,
+    })
+    if (!report) throw new AppError(404, 'NOT_FOUND', 'Report not found.')
+
+    const current = report.diagnosis
+    if (!current || current.status === 'PENDING' || current.updatedAt.toISOString() !== updatedAt) {
+      throw new AppError(409, 'CONFLICT', 'The diagnosis changed. Refresh the report before reviewing.')
+    }
+    if (current.reviewedAt) return sendReport(res, report)
+
+    const saved = await prisma.diagnosis.updateMany({
+      where: { id: current.id, updatedAt: current.updatedAt, reviewedAt: null },
+      data: { reviewedAt: new Date(), reviewedByName: req.user.name },
+    })
+    if (!saved.count) throw new AppError(409, 'CONFLICT', 'The diagnosis changed. Refresh the report before reviewing.')
+
+    const updated = await prisma.report.findUnique({ where: { id: report.id }, include: reportInclude })
+    if (!updated) throw new AppError(404, 'NOT_FOUND', 'Report not found.')
+    sendReport(res, updated)
+  } catch (err) {
+    next(err)
+  }
+})
+
 // PATCH /api/reports/:id
 router.patch(
   '/:id',
   requireAuth,
+  privateResponse,
   requireOwnerOrAdmin(async (req) => {
     const r = await prisma.report.findUnique({ where: { id: req.params.id }, select: { scoutId: true } })
     return r?.scoutId
@@ -326,7 +389,7 @@ router.patch(
         data,
         include: reportInclude,
       })
-      res.json({ report })
+      sendReport(res, report)
     } catch (err) {
       next(err)
     }
@@ -337,6 +400,7 @@ router.patch(
 router.delete(
   '/:id',
   requireAuth,
+  privateResponse,
   requireOwnerOrAdmin(async (req) => {
     const r = await prisma.report.findUnique({ where: { id: req.params.id }, select: { scoutId: true } })
     return r?.scoutId
