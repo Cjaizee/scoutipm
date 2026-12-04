@@ -541,15 +541,15 @@ From first field photo to first AI diagnosis, meet the people behind ScoutIPM.
 <table>
 <tr>
 <td align="center" width="33%">
-<a href="https://github.com/Cjaizee"><img src="docs/team/carl.jpg" width="100" alt="Carl"></a><br>
-<b>Carl</b><br>
+<a href="https://github.com/Cjaizee"><img src="docs/team/carl.jpg" width="100" alt="Carl John T. Cueto"></a><br>
+<b>Carl John T. Cueto</b><br>
 <a href="https://github.com/Cjaizee">@Cjaizee</a><br>
 <sub>🧠 Full-stack &amp; AI</sub>
 </td>
 <td align="center" width="33%">
 <a href="https://github.com/loyditech"><img src="docs/team/jl.png" width="100" alt="Mark John Loyd Ncinas"></a><br>
 <b>Mark John Loyd Ncinas (JL)</b><br>
-<a href="https://github.com/YOUR-HANDLE">@your-handle</a><br>
+<a href="https://github.com/loyditech">@your-handle</a><br>
 <sub>⚙️ Full-stack &amp; Security</sub>
 </td>
 <td align="center" width="33%">
