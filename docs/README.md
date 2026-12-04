@@ -480,7 +480,7 @@ Run `node --test test/*.test.js` from `server`. Run `npm run test:offline` from 
 
 # Team Workflow
 
-- **Branches:** `main` is stable, `dev` is for integration, and features live on branches like `feature/report-form`.
+- **Branches:** `main` is stable, `dev` is for integration, and features live on branches like `feature/backend-setup`.
 - **Pull requests:** every change gets a PR and at least one teammate review.
 - **Syncs:** a short weekly sync and a quick integration check every 2 to 3 days.
 - **Tasks:** tracked on GitHub Projects or Trello.
@@ -520,5 +520,3 @@ From first field photo to first AI diagnosis, meet the people behind ScoutIPM.
 # 🌱 Acknowledgment
 
 We would like to thank our instructor for guiding us throughout the development of ScoutIPM. The feedback we received helped us refine the project and think more carefully about how scouts record observations, revisit past reports, and follow up on pest incidents in the field.
-
-We are also grateful to the scouts, farmers, classmates, and testers who took the time to try ScoutIPM and share their honest feedback. Their comments helped us see where the reporting process could be clearer and where the app could better support people working in the field, especially when internet access is limited. We appreciate everyone who contributed their time and experience to help us improve the project.
