@@ -480,7 +480,7 @@ Run `node --test test/*.test.js` from `server`. Run `npm run test:offline` from 
 
 # Team Workflow
 
-- **Branches:** `main` is stable, `dev` is for integration, and features live on branches like `feature/backend-setup`.
+- **Branches:** `main` is stable, `dev` is for integration, and features live on branches like `feature/report-form`.
 - **Pull requests:** every change gets a PR and at least one teammate review.
 - **Syncs:** a short weekly sync and a quick integration check every 2 to 3 days.
 - **Tasks:** tracked on GitHub Projects or Trello.
@@ -495,19 +495,19 @@ From first field photo to first AI diagnosis, meet the people behind ScoutIPM.
 <table>
 <tr>
 <td align="center" width="33%">
-<a href="https://github.com/YOUR-HANDLE"><img src="team/carl.jpg" width="100" alt="Carl"></a><br>
-<b>Carl</b><br>
-<a href="https://github.com/YOUR-HANDLE">@your-handle</a><br>
+<a href="https://github.com/Cjaizee"><img src="https://github.com/Cjaizee.png?size=200" width="100" alt="Carl Cueto"></a><br>
+<b>Carl Cueto</b><br>
+<a href="https://github.com/Cjaizee">@Cjaizee</a><br>
 <sub>Full-stack &amp; AI</sub>
 </td>
 <td align="center" width="33%">
-<a href="https://github.com/YOUR-HANDLE"><img src="team/jl.jpg" width="100" alt="Mark John Loyd Ncinas"></a><br>
+<a href="https://github.com/loyditech"><img src="https://github.com/loyditech.png?size=200" width="100" alt="Mark John Loyd Ncinas"></a><br>
 <b>Mark John Loyd Ncinas (JL)</b><br>
-<a href="https://github.com/YOUR-HANDLE">@your-handle</a><br>
-<sub>Backend Developer</sub>
+<a href="https://github.com/loyditech">@loyditech</a><br>
+<sub>Full-stack &amp; Security </sub>
 </td>
 <td align="center" width="33%">
-<a href="https://github.com/Aiahtots"><img src="team/jc.jpg" width="100" alt="John Christian N. De Castro"></a><br>
+<a href="https://github.com/Aiahtots"><img src="https://github.com/Aiahtots.png?size=200" width="100" alt="John Christian N. De Castro"></a><br>
 <b>John Christian N. De Castro (JC)</b><br>
 <a href="https://github.com/Aiahtots">@Aiahtots</a><br>
 <sub>Frontend Developer</sub>
@@ -520,3 +520,5 @@ From first field photo to first AI diagnosis, meet the people behind ScoutIPM.
 # 🌱 Acknowledgment
 
 We would like to thank our instructor for guiding us throughout the development of ScoutIPM. The feedback we received helped us refine the project and think more carefully about how scouts record observations, revisit past reports, and follow up on pest incidents in the field.
+
+We are also grateful to the scouts, farmers, classmates, and testers who took the time to try ScoutIPM and share their honest feedback. Their comments helped us see where the reporting process could be clearer and where the app could better support people working in the field, especially when internet access is limited. We appreciate everyone who contributed their time and experience to help us improve the project.
