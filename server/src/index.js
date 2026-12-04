@@ -11,7 +11,8 @@ import reportsRouter from './routes/reports.js'
 import dashboardRouter from './routes/dashboard.js'
 import adminRouter from './routes/admin.js'
 
-const app = express()
+const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000
 
 app.use(helmet())
