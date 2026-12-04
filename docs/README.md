@@ -72,7 +72,6 @@ It runs in any phone browser with **no app install required**, can be added to t
 > ScoutIPM shows a **confidence score** with every diagnosis. Reports below your confidence threshold are marked **Low confidence** and the scout is asked to confirm with an agronomist before acting, especially before applying any chemical control.
 
 <img src="divider.svg" width="100%" alt="">
-
 # ✨ Features
 
 | | Feature | What it does |
@@ -93,7 +92,7 @@ It runs in any phone browser with **no app install required**, can be added to t
 | 🌐 | **English & Tagalog** | Switch the interface between English and Tagalog. AI diagnosis text can follow the interface language or use its own setting. |
 | 🌙 | **Light & Dark Mode** | One-tap theme toggle in the sidebar. |
 
-<img src="docs/divider.svg" width="100%" alt="">
+<img src="divider.svg" width="100%" alt="">
 
 # 🧭 Find Your Way
 
@@ -109,7 +108,7 @@ The sidebar keeps everything one tap away, with **New Report** always at the top
 | ✨ | **AI Review** | Reports that need a human to check the AI result *(admin)* |
 | ⚙️ | **Settings** | Thresholds, alerts, language defaults, and registration control *(admin)* |
 
-<img src="docs/divider.svg" width="100%" alt="">
+<img src="divider.svg" width="100%" alt="">
 
 # 🤖 How the AI Works
 
@@ -137,10 +136,7 @@ flowchart TD
 | 🧠 | **Recommend** | The model returns the likely cause, a confidence score, and IPM steps in three layers: **cultural**, **biological**, and **chemical**. |
 | 🛡️ | **Guard** | Low-confidence, failed, and off-topic results are flagged for review instead of being trusted blindly. |
 
-<img src="docs/divider.svg" width="100%" alt="">
-
-# 📸 A Peek at the App
-
+<img src="divider.svg" width="100%" alt="">
 
 # 📸 A Peek at the App
 
@@ -276,7 +272,7 @@ ScoutIPM is built for people working outdoors on a phone, often in sunlight, wit
 | 🌱 **Fields** | A table with an always-visible add form beside it |
 | ⚙️ **Settings** | Plain-language explanations under every control, such as what the 60% threshold does |
 
-<img src="docs/divider.svg" width="100%" alt="">
+<img src="divider.svg" width="100%" alt="">
 
 # 🏗️ System Architecture
 
@@ -379,7 +375,7 @@ Adjust the names to match your Prisma schema.
 
 </details>
 
-<img src="docs/divider.svg" width="100%" alt="">
+<img src="divider.svg" width="100%" alt="">
 
 # 🔒 Safety & Privacy
 
@@ -393,7 +389,7 @@ Field data is a cooperative's working record, so ScoutIPM keeps access deliberat
 - 💸 **Costs are controlled.** Images are resized before upload and AI requests are rate-limited per user.
 - 🔑 Keys and credentials stay in environment variables and are never committed.
 
-<img src="docs/divider.svg" width="100%" alt="">
+<img src="divider.svg" width="100%" alt="">
 
 # 🚀 Run It Locally
 
@@ -476,7 +472,7 @@ Public sign-up is closed, so create your first admin account in your Supabase pr
 
 </details>
 
-<img src="docs/divider.svg" width="100%" alt="">
+<img src="divider.svg" width="100%" alt="">
 
 # ⚠️ Limitations & Testing
 
@@ -519,7 +515,7 @@ Public sign-up is closed, so create your first admin account in your Supabase pr
 - [ ] Smarter offline sync for large photo queues
 - [ ] More interface languages
 
-<img src="docs/divider.svg" width="100%" alt="">
+<img src="divider.svg" width="100%" alt="">
 
 # 🤝 Team Workflow
 
@@ -529,7 +525,7 @@ Public sign-up is closed, so create your first admin account in your Supabase pr
 - 📋 **Tasks:** tracked on GitHub Projects or Trello.
 - 📜 **API contract first:** the team agreed on endpoints early and used mock data so nobody was blocked.
 
-<img src="docs/divider.svg" width="100%" alt="">
+<img src="divider.svg" width="100%" alt="">
 
 # 👥 The Team
 
@@ -558,8 +554,7 @@ From first field photo to first AI diagnosis, meet the people behind ScoutIPM.
 </tr>
 </table>
 
-<img src="docs/divider.svg" width="100%" alt="">
-
+<img src="divider.svg" width="100%" alt="">
 # 🌱 Acknowledgment
 
 Building ScoutIPM was a challenging but meaningful experience, and it would not have come together without the people who supported us.
