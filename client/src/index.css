@@ -722,13 +722,21 @@ main {
   }
 
   .header-controls {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
     width: 100%;
   }
 
-  .header-controls>label,
-  .header-controls>button {
-    flex: 1 1 130px;
-    width: auto !important;
+  .header-controls > label,
+  .header-controls > button,
+  .header-controls input[type="date"],
+  .header-controls input[type="month"],
+  .header-controls select {
+    width: 100% !important;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
   }
 
   .card {
