@@ -509,7 +509,7 @@ function PasswordInput({ value, onChange, required = false, minLength, placehold
   )
 }
 
-function LoginPage({ onAuth, showToast }) {
+function LoginPage({ onAuth, showToast, theme, onToggleTheme }) {
   const [isRegister, setIsRegister] = useState(false)
   const [allowRegister, setAllowRegister] = useState(true)
   const [name, setName] = useState('')
@@ -540,7 +540,8 @@ function LoginPage({ onAuth, showToast }) {
       const data = await apiFetch(endpoint, { method: 'POST', body: JSON.stringify(payload) })
       setToken(data.token)
       onAuth(data.user)
-      showToast(`Welcome, ${data.user.name.split(' ')[0]}!`)
+      const displayName = data.user.name === 'System Administrator' ? 'Admin' : data.user.name.split(' ')[0]
+      showToast(`Welcome, ${displayName}!`)
       navigate('/dashboard')
     } catch (err) {
       setError(err.message)
@@ -591,7 +592,18 @@ function LoginPage({ onAuth, showToast }) {
         </div>
       </div>
 
-      <div className="auth-panel">
+      <div className="auth-panel" style={{ position: 'relative' }}>
+        <button
+          type="button"
+          className="theme-btn"
+          onClick={onToggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+          style={{ position: 'absolute', top: 18, right: 18 }}
+        >
+          {theme === 'dark' ? <IconSun width={16} height={16} /> : <IconMoon width={16} height={16} />}
+        </button>
+
         <div className="auth-box">
           <div className="brand" style={{ paddingLeft: 0, marginBottom: 6, justifyContent: 'flex-start' }}>
             <LeafMark />
@@ -3863,10 +3875,13 @@ export default function App() {
     )
   }
 
-  if (!user) {
+if (!user) {
     return (
       <Routes>
-        <Route path="/login" element={<LoginPage onAuth={setUser} showToast={showToast} />} />
+        <Route
+          path="/login"
+          element={<LoginPage onAuth={setUser} showToast={showToast} theme={theme} onToggleTheme={toggleTheme} />}
+        />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     )
