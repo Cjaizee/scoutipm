@@ -2,19 +2,27 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { useLang } from '../i18n.jsx'
 
 const PH_CENTER = [12.8797, 121.774]
 const PH_BOUNDS = [
   [4.2, 116.5], // Southwest (Tawi-Tawi / Balabac)
   [21.5, 127.0], // Northeast (Batanes)
 ]
+
 function hasGps({ latitude, longitude }) {
-  return Number.isFinite(latitude) && Number.isFinite(longitude)
-    && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
+  return (
+    Number.isFinite(latitude) &&
+    Number.isFinite(longitude) &&
+    Math.abs(latitude) <= 90 &&
+    Math.abs(longitude) <= 180
+  )
 }
 
-export default function ReportsMap({ reports = [], lang }) {
-  const missing = reports.filter(r => !hasGps(r)).length
+export default function ReportsMap({ reports = [], lang: langProp, alertLevel = 4 }) {
+  const { lang: contextLang } = useLang()
+  const lang = langProp || contextLang
+  const missing = reports.filter((r) => !hasGps(r)).length
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const layerRef = useRef(null)
@@ -64,7 +72,7 @@ export default function ReportsMap({ reports = [], lang }) {
     }
   }, [online])
 
-  // Render severity pins for all reports
+  // Render severity pins for all reports with GPS
   useEffect(() => {
     const map = mapRef.current
     const layer = layerRef.current
@@ -72,15 +80,15 @@ export default function ReportsMap({ reports = [], lang }) {
 
     layer.clearLayers()
 
-
     const bounds = []
-    reports.filter(hasGps).forEach(r => {
+    reports.filter(hasGps).forEach((r) => {
       const coords = [r.latitude, r.longitude]
       bounds.push(coords)
 
-      const color = r.severity >= 4 ? '#dc2626' : r.severity === 3 ? '#eab308' : '#1e6b47'
+      const isHigh = r.severity >= alertLevel
+      const color = isHigh ? '#dc2626' : r.severity === 3 ? '#eab308' : '#1e6b47'
       const marker = L.circleMarker(coords, {
-        radius: r.severity >= 4 ? 9 : 7,
+        radius: isHigh ? 9 : 7,
         fillColor: color,
         color: '#ffffff',
         weight: 2,
@@ -88,26 +96,43 @@ export default function ReportsMap({ reports = [], lang }) {
         fillOpacity: 0.92,
       })
 
-      const cause = r.diagnosis?.likelyCause || r.pestCategory || 'Pending diagnosis'
+      const cause = r.diagnosis?.likelyCause || r.pestCategory || (lang === 'tl' ? 'Naghihintay ng pagsusuri' : 'Pending diagnosis')
       const locText = r.field?.location ? ` · ${r.field.location}` : ''
-      const gpsTag = ' (Report GPS)'
+      const gpsTag = lang === 'tl' ? ' (GPS ng ulat)' : ' (Report GPS)'
 
       const popupEl = document.createElement('div')
       popupEl.style.fontFamily = 'inherit'
       popupEl.style.minWidth = '175px'
-      popupEl.innerHTML = `
-        <div style="font-weight:700;font-size:13px;margin-bottom:2px;">${r.field?.name || 'Field'}</div>
-        <div style="font-size:11px;opacity:0.75;margin-bottom:6px;">${r.field?.crop || ''}${locText}${gpsTag}</div>
-        <div style="font-size:12px;margin-bottom:6px;"><b>${cause}</b> · Severity ${r.severity}/5</div>
-        <button type="button" data-report-id="${r.id}" style="border:0;background:#1e5641;color:#fff;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;width:100%;">
-          View report →
-        </button>
-      `
 
-      popupEl.querySelector('button')?.addEventListener('click', () => {
+      const titleEl = document.createElement('div')
+      titleEl.style.cssText = 'font-weight:700;font-size:13px;margin-bottom:2px;'
+      titleEl.textContent = r.field?.name || (lang === 'tl' ? 'Bukid' : 'Field')
+
+      const subEl = document.createElement('div')
+      subEl.style.cssText = 'font-size:11px;opacity:0.75;margin-bottom:6px;'
+      subEl.textContent = `${r.field?.crop || ''}${locText}${gpsTag}`
+
+      const detailEl = document.createElement('div')
+      detailEl.style.cssText = 'font-size:12px;margin-bottom:6px;'
+      const causeBold = document.createElement('b')
+      causeBold.textContent = cause
+      detailEl.appendChild(causeBold)
+      detailEl.appendChild(
+        document.createTextNode(
+          lang === 'tl' ? ` · Lubha ${r.severity}/5` : ` · Severity ${r.severity}/5`
+        )
+      )
+
+      const btnEl = document.createElement('button')
+      btnEl.type = 'button'
+      btnEl.style.cssText =
+        'border:0;background:#1e5641;color:#fff;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;width:100%;'
+      btnEl.textContent = lang === 'tl' ? 'Tingnan ang ulat →' : 'View report →'
+      btnEl.addEventListener('click', () => {
         navigate(`/report/${r.id}`)
       })
 
+      popupEl.append(titleEl, subEl, detailEl, btnEl)
       marker.bindPopup(popupEl)
       marker.addTo(layer)
     })
@@ -117,27 +142,38 @@ export default function ReportsMap({ reports = [], lang }) {
     } else if (bounds.length > 1) {
       map.fitBounds(bounds, { padding: [28, 28], maxZoom: 13 })
     }
-  }, [reports, navigate, online])
+  }, [reports, navigate, online, lang, alertLevel])
 
   if (!online) {
     return (
-      <div className="reports-map-box" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, textAlign: 'center' }}>
-        <span className="sm mu">Map tiles unavailable offline · {reports.length} report(s) logged</span>
+      <div
+        className="reports-map-box"
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, textAlign: 'center' }}
+      >
+        <span className="sm mu">
+          {lang === 'tl'
+            ? `Hindi available ang mapa offline · ${reports.length} (na) ulat ang naka-log`
+            : `Map tiles unavailable offline · ${reports.length} report(s) logged`}
+        </span>
       </div>
     )
   }
 
   return (
     <>
-      {missing > 0 && <p className="sm mu">{lang === 'tl'
-        ? `Walang GPS: ${missing}. Hindi ipinakita sa mapa.`
-        : `Missing GPS: ${missing}. Omitted from the map.`}</p>}
-    <div
-      ref={containerRef}
-      className="reports-map-box"
-      style={{ zIndex: 1, minHeight: 210 }}
-      aria-label="Field reports geographic map"
-    />
+      {missing > 0 && (
+        <p className="sm mu" style={{ margin: '0 0 8px' }}>
+          {lang === 'tl'
+            ? `Walang GPS: ${missing}. Hindi ipinakita sa mapa.`
+            : `Missing GPS: ${missing}. Omitted from the map.`}
+        </p>
+      )}
+      <div
+        ref={containerRef}
+        className="reports-map-box"
+        style={{ zIndex: 1, minHeight: 210 }}
+        aria-label="Field reports geographic map"
+      />
     </>
   )
 }

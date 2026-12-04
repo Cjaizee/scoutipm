@@ -2526,7 +2526,11 @@ function DashboardPage({ user }) {
                 <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#dc2626', marginRight: 4 }} />High</span>
               </div>
             </div>
-            <ReportsMap reports={reports} lang={lang} />
+            <ReportsMap
+              reports={reports}
+              lang={lang}
+              alertLevel={data?.severityAlertLevel ?? 4}
+            />
           </div>
         </div>
       ) : (
