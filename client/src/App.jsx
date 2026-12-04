@@ -1460,9 +1460,12 @@ function NewReportPage({ user, showToast }) {
               placeholder="Describe what you see on the plants..."
             />
           </label>
-          <div style={{ marginTop: 14, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {selectedField?.location && <span className="b">{selectedField.location}</span>}
             <button type="button" className="btn s" onClick={captureGps} disabled={locating}>
-              {locating ? (lang === 'tl' ? 'Kinukuha ang GPS...' : 'Getting GPS...') : (lang === 'tl' ? 'Gamitin ang GPS' : 'Use current GPS')}
+              {locating
+                ? (lang === 'tl' ? 'Kinukuha ang GPS...' : 'Getting GPS...')
+                : (lang === 'tl' ? 'Gamitin ang GPS' : 'Use current GPS')}
             </button>
             {coords && (
               <button type="button" className="btn s" onClick={() => setCoords(null)} disabled={locating}>
@@ -1470,7 +1473,11 @@ function NewReportPage({ user, showToast }) {
               </button>
             )}
           </div>
-          {coords && <p className="sm mu">{coords.latitude.toFixed(5)}, {coords.longitude.toFixed(5)}</p>}
+          <p className="sm mu" role="status">
+            {coords
+              ? (lang === 'tl' ? 'Nakalakip ang GPS ng report.' : 'GPS attached to this report.')
+              : (lang === 'tl' ? 'Optional ang GPS para sa marker sa mapa.' : 'GPS is optional and adds a marker to the map.')}
+          </p>
 
           {error && <div className="al d" style={{ marginTop: 14 }}>{error}</div>}
 
