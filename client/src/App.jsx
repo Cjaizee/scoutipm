@@ -2290,11 +2290,15 @@ function DashboardPage({ user }) {
   const reports = data?.reports || []
 
   const dayMap = new Map()
-    ;[...reports].reverse().forEach((r) => {
-      const label = new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-      dayMap.set(label, (dayMap.get(label) || 0) + 1)
-    })
-  const overTimeData = Array.from(dayMap.entries()).map(([date, count]) => ({ date, count }))
+  ;[...reports].reverse().forEach((r) => {
+    const label = new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    dayMap.set(label, (dayMap.get(label) || 0) + 1)
+  })
+  const rawOverTime = Array.from(dayMap.entries()).map(([date, count]) => ({ date, count }))
+  const overTimeData =
+    rawOverTime.length === 1
+      ? [{ date: '', count: 0 }, rawOverTime[0]]
+      : rawOverTime
 
   const pestOrder = [
     ['INSECT', 'Insect'],
@@ -2314,8 +2318,11 @@ function DashboardPage({ user }) {
     return { name: c, value: count, pct, color: CROP_COLORS[c] || '#1e5641' }
   }).filter((c) => c.value > 0)
 
-  const highCases = reports.filter((r) => r.severity >= (data?.severityAlertLevel ?? 4)).slice(0, 6)
-
+  const alertLevel = data?.severityAlertLevel ?? 4
+  const highCases = reports.filter((r) => r.severity >= alertLevel).slice(0, 6)
+  const recentReports = reports.slice(0, 5)
+  const fieldsScoutedCount = new Set(reports.map((r) => r.fieldId)).size
+  const myReportsCount = reports.filter((r) => r.scoutId === user.id).length
 
   return (
     <>
@@ -2381,7 +2388,14 @@ function DashboardPage({ user }) {
                     itemStyle={{ color: 'var(--tx)' }}
                     labelStyle={{ color: 'var(--mu)', fontWeight: 600 }}
                   />
-                  <Area type="monotone" dataKey="count" stroke="#2e8b66" strokeWidth={2.2} fill="url(#scoutArea)" />
+                  <Area
+                    type="monotone"
+                    dataKey="count"
+                    stroke="#2e8b66"
+                    strokeWidth={2.2}
+                    fill="url(#scoutArea)"
+                    dot={{ r: 3.5, fill: '#2e8b66', strokeWidth: 0 }}
+                  />
                 </AreaChart>
               </ResponsiveContainer>
             )}
@@ -2529,57 +2543,77 @@ function DashboardPage({ user }) {
             <ReportsMap
               reports={reports}
               lang={lang}
-              alertLevel={data?.severityAlertLevel ?? 4}
+              alertLevel={alertLevel}
             />
           </div>
         </div>
       ) : (
-        <div className="g g4 mobile-kpi-grid" style={{ marginBottom: 20 }}>
-          <div className="card card-hover">
-            <div className="kpi-head">
-              <span className="cap mu">{t('totalReports')}</span>
-              <span className="kpi-icon"><IconReports /></span>
+        <div className="g split-detail" style={{ marginBottom: 20 }}>
+          <div className="g g2 mobile-kpi-grid">
+            <div className="card card-hover">
+              <div className="kpi-head">
+                <span className="cap mu">{t('totalReports')}</span>
+                <span className="kpi-icon"><IconReports /></span>
+              </div>
+              <div className="kpi">{summary.totalReports}</div>
+              <div className="sm mu" style={{ marginTop: 6 }}>
+                {myReportsCount} {t('mySubmissions')}
+              </div>
             </div>
-            <div className="kpi">{summary.totalReports}</div>
-            <DeltaLabel value={deltas.totalReportsPct} suffix="%" />
+
+            <div className="card card-hover">
+              <div className="kpi-head">
+                <span className="cap mu">{t('highSeverity')}</span>
+                <span className="kpi-icon" style={{ background: 'var(--hi-bg)', color: 'var(--hi)' }}><IconAlert /></span>
+              </div>
+              <div className="kpi">{summary.highSeverity}</div>
+              <DeltaLabel value={deltas.highSeverityDiff} invertColor />
+            </div>
+
+            <div className="card card-hover">
+              <div className="kpi-head">
+                <span className="cap mu">{t('fieldsScouted')}</span>
+                <span className="kpi-icon"><IconFields /></span>
+              </div>
+              <div className="kpi">{fieldsScoutedCount}</div>
+              <div className="sm mu" style={{ marginTop: 6 }}>
+                {crop === 'All crops' ? t('allCrops') : crop}
+              </div>
+            </div>
+
+            <div className="card card-hover">
+              <div className="kpi-head">
+                <span className="cap mu">{t('avgConfidence')}</span>
+                <span className="kpi-icon"><IconReview /></span>
+              </div>
+              <div className="kpi">{summary.avgConfidence}%</div>
+              <DeltaLabel value={deltas.avgConfidenceDiff} suffix="%" />
+            </div>
           </div>
 
-          <div className="card card-hover">
-            <div className="kpi-head">
-              <span className="cap mu">{t('highSeverity')}</span>
-              <span className="kpi-icon" style={{ background: 'var(--hi-bg)', color: 'var(--hi)' }}><IconAlert /></span>
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
+              <h3>{t('reportsMap')}</h3>
+              <div style={{ display: 'flex', gap: 10, fontSize: 11 }}>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#1e6b47', marginRight: 4 }} />{t('sev1')}</span>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#eab308', marginRight: 4 }} />{t('sev3')}</span>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#dc2626', marginRight: 4 }} />{t('sev4')}</span>
+              </div>
             </div>
-            <div className="kpi">{summary.highSeverity}</div>
-            <DeltaLabel value={deltas.highSeverityDiff} invertColor />
-          </div>
-
-          <div className="card card-hover">
-            <div className="kpi-head">
-              <span className="cap mu">{t('activeScouts')}</span>
-              <span className="kpi-icon"><IconUsers /></span>
-            </div>
-            <div className="kpi">{summary.activeScouts}</div>
-            <DeltaLabel value={deltas.activeScoutsDiff} />
-          </div>
-
-          <div className="card card-hover">
-            <div className="kpi-head">
-              <span className="cap mu">{t('avgConfidence')}</span>
-              <span className="kpi-icon"><IconReview /></span>
-            </div>
-            <div className="kpi">{summary.avgConfidence}%</div>
-            <DeltaLabel value={deltas.avgConfidenceDiff} suffix="%" />
+            <ReportsMap
+              reports={reports}
+              lang={lang}
+              alertLevel={alertLevel}
+            />
           </div>
         </div>
       )}
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8 }}>
         <h2>{t('highSeverityCases')}</h2>
-        {isAdmin && (
-          <Link to="/reports" style={{ fontSize: 13, fontWeight: 600, color: 'var(--f)', whiteSpace: 'nowrap' }}>
-            {t('viewAllReports')} →
-          </Link>
-        )}
+        <Link to="/reports" style={{ fontSize: 13, fontWeight: 600, color: 'var(--f)', whiteSpace: 'nowrap' }}>
+          {t('viewAllReports')} →
+        </Link>
       </div>
 
       <div className="card desktop-table" style={{ padding: 0, overflow: 'hidden' }}>
@@ -2659,6 +2693,89 @@ function DashboardPage({ user }) {
           ))
         )}
       </div>
+
+      {!isAdmin && (
+        <div style={{ marginTop: 22 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8 }}>
+            <h2>{t('recentReports')}</h2>
+            <Link to="/reports" style={{ fontSize: 13, fontWeight: 600, color: 'var(--f)', whiteSpace: 'nowrap' }}>
+              {t('viewAllReports')} →
+            </Link>
+          </div>
+
+          <div className="card desktop-table" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="tw">
+              <table>
+                <thead>
+                  <tr>
+                    <th>TIME</th>
+                    <th>FIELD</th>
+                    <th>CROP</th>
+                    <th>PEST</th>
+                    <th>SEVERITY</th>
+                    <th>AI STATUS</th>
+                    <th>VIEW</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentReports.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="mu" style={{ textAlign: 'center', padding: 24 }}>
+                        {t('noRecentReports')}
+                      </td>
+                    </tr>
+                  ) : (
+                    recentReports.map((r) => (
+                      <tr key={r.id} className="k" onClick={() => navigate(`/report/${r.id}`)}>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          {new Date(r.createdAt).toLocaleString('en-US', {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: 'numeric',
+                            minute: '2-digit',
+                          })}
+                        </td>
+                        <td style={{ fontWeight: 600 }}>{r.field?.name}</td>
+                        <td>{r.field?.crop}</td>
+                        <td>{r.diagnosis?.likelyCause || 'Pending'}</td>
+                        <td><SeverityBadge n={r.severity} /></td>
+                        <td><StatusBadge diagnosis={r.diagnosis} /></td>
+                        <td style={{ color: 'var(--f)', fontWeight: 600 }}>View →</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="mobile-list">
+            {recentReports.length === 0 ? (
+              <div className="card empty-state">{t('noRecentReports')}</div>
+            ) : (
+              recentReports.map((r) => (
+                <div key={r.id} className="mobile-report-card" onClick={() => navigate(`/report/${r.id}`)}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <b style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {r.diagnosis?.likelyCause || 'Pending'}
+                      </b>
+                      <SeverityBadge n={r.severity} />
+                    </div>
+                    <div className="sm mu" style={{ marginTop: 3 }}>
+                      {r.field?.name} · {r.field?.crop}
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+                      <StatusBadge diagnosis={r.diagnosis} />
+                      <span style={{ color: 'var(--f)', fontWeight: 600, fontSize: 12 }}>View →</span>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
     </>
   )
 }

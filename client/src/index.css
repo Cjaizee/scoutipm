@@ -1331,3 +1331,7 @@ tr.k:hover {
   }
 
 }
+
+:root[data-theme="dark"] .reports-map-box .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(88%);
+}
