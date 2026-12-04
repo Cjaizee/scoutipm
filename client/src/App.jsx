@@ -723,9 +723,11 @@ function ReportsPage({ user, onlyReview = false }) {
       if (onlyReview) {
         list = list.filter(
           (r) =>
-            r.diagnosis?.status === 'FAILED' ||
-            r.diagnosis?.status === 'REJECTED' ||
-            r.diagnosis?.lowConfidence
+            !r.diagnosis?.reviewedAt && (
+              r.diagnosis?.status === 'FAILED' ||
+              r.diagnosis?.status === 'REJECTED' ||
+              r.diagnosis?.lowConfidence
+            )
         )
       }
       setReports(list)
@@ -770,7 +772,7 @@ function ReportsPage({ user, onlyReview = false }) {
           <h1>{onlyReview ? t('aiReview') : t('reports')}</h1>
           <div className="mu">
             {onlyReview
-              ? 'Reports where AI failed, rejected the photo, or flagged low confidence'
+              ? 'Unreviewed reports with failed, rejected, or low-confidence AI results'
               : !isAdmin && scope === 'mine'
                 ? 'Your submitted crop pest reports'
                 : !isAdmin
@@ -1137,11 +1139,32 @@ function NewReportPage({ user, showToast }) {
   const [severity, setSeverity] = useState(3)
   const [showSevGuide, setShowSevGuide] = useState(false)
   const [notes, setNotes] = useState('')
-  const [coords, setCoords] = useState({ latitude: '', longitude: '' })
   const [photo, setPhoto] = useState(null)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const navigate = useNavigate()
+  const [coords, setCoords] = useState(null)
+  const [locating, setLocating] = useState(false)
+
+  function captureGps() {
+    if (!navigator.geolocation) {
+      showToast(lang === 'tl' ? 'Hindi magamit ang GPS.' : 'GPS unavailable. You can still save this report.', true)
+      return
+    }
+    setLocating(true)
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setCoords({ latitude: coords.latitude, longitude: coords.longitude })
+        setLocating(false)
+      },
+      () => {
+        setLocating(false)
+        showToast(lang === 'tl' ? 'Hindi nakuha ang GPS. Maaari pa ring i-save ang ulat.' : 'GPS unavailable. You can still save this report.', true)
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    )
+  }
+
   const selectedField = fields.find((f) => f.id === fieldId)
 
   useEffect(() => {
@@ -1162,16 +1185,6 @@ function NewReportPage({ user, showToast }) {
       })
       .catch(() => { })
 
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) =>
-          setCoords({
-            latitude: pos.coords.latitude.toFixed(4),
-            longitude: pos.coords.longitude.toFixed(4),
-          }),
-        () => { }
-      )
-    }
   }, [user.id, lang])
 
   async function processFile(file) {
@@ -1198,12 +1211,11 @@ function NewReportPage({ user, showToast }) {
         photo: photo.blob,
         fieldId,
         fieldName: selectedField?.name,
+        ...coords,
         pestCategory,
         severity,
         notes: notes.trim(),
         lang: diagLang,
-        latitude: coords.latitude,
-        longitude: coords.longitude,
       })
       showToast('Report saved on this device. It will sync automatically when connected.')
       syncReports(user.id).catch(() => { })
@@ -1448,32 +1460,17 @@ function NewReportPage({ user, showToast }) {
               placeholder="Describe what you see on the plants..."
             />
           </label>
-          <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span className="b">
-              <IconPin width={13} height={13} />
-              {selectedField?.location || 'Field location'}
-              {coords.latitude && coords.longitude ? ' · GPS pin attached' : ''}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                if (!navigator.geolocation) return
-                navigator.geolocation.getCurrentPosition(
-                  (pos) => {
-                    setCoords({
-                      latitude: pos.coords.latitude.toFixed(5),
-                      longitude: pos.coords.longitude.toFixed(5),
-                    })
-                    showToast('GPS location refreshed')
-                  },
-                  () => showToast('GPS unavailable — using field location instead', true)
-                )
-              }}
-              style={{ border: 0, background: 'none', color: 'var(--f)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
-            >
-              {coords.latitude ? 'Refresh GPS' : 'Use current GPS'}
+          <div style={{ marginTop: 14, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="btn s" onClick={captureGps} disabled={locating}>
+              {locating ? (lang === 'tl' ? 'Kinukuha ang GPS...' : 'Getting GPS...') : (lang === 'tl' ? 'Gamitin ang GPS' : 'Use current GPS')}
             </button>
+            {coords && (
+              <button type="button" className="btn s" onClick={() => setCoords(null)} disabled={locating}>
+                {lang === 'tl' ? 'Alisin ang GPS' : 'Remove GPS'}
+              </button>
+            )}
           </div>
+          {coords && <p className="sm mu">{coords.latitude.toFixed(5)}, {coords.longitude.toFixed(5)}</p>}
 
           {error && <div className="al d" style={{ marginTop: 14 }}>{error}</div>}
 
@@ -1494,6 +1491,7 @@ function ReportDetailPage({ user, showToast }) {
   const { lang, t } = useLang()
   const [report, setReport] = useState(null)
   const [retrying, setRetrying] = useState(false)
+  const [savingReview, setSavingReview] = useState(false)
   const [editing, setEditing] = useState(false)
   const [editSeverity, setEditSeverity] = useState(3)
   const [editNotes, setEditNotes] = useState('')
@@ -1528,6 +1526,21 @@ function ReportDetailPage({ user, showToast }) {
       showToast(err.message, true)
     } finally {
       setSavingEdit(false)
+    }
+  }
+
+  async function handleReview() {
+    setSavingReview(true)
+    try {
+      const data = await apiFetch(`/reports/${id}/review`, {
+        method: 'POST',
+        body: JSON.stringify({ updatedAt: report.diagnosis.updatedAt }),
+      })
+      setReport(data.report)
+    } catch (err) {
+      showToast(err.message, true)
+    } finally {
+      setSavingReview(false)
     }
   }
 
@@ -1707,6 +1720,18 @@ function ReportDetailPage({ user, showToast }) {
             </div>
           </div>
 
+          {diag?.reviewedAt ? (
+            <p className="al" style={{ marginBottom: 14 }}>
+              {lang === 'tl' ? 'Sinuri ni' : 'Reviewed by'} {diag.reviewedByName} ·{' '}
+              {new Date(diag.reviewedAt).toLocaleString(lang === 'tl' ? 'fil-PH' : 'en-PH')}
+            </p>
+          ) : user.role === 'ADMIN' && ['COMPLETED', 'FAILED', 'REJECTED'].includes(diag?.status) && (
+            <button type="button" className="btn s" style={{ marginBottom: 14 }}
+              onClick={handleReview} disabled={savingReview || retrying}>
+              {lang === 'tl' ? 'Markahang Nasuri' : 'Mark as Reviewed'}
+            </button>
+          )}
+
           {diag?.status === 'REJECTED' && (
             <div>
               <div
@@ -1749,13 +1774,13 @@ function ReportDetailPage({ user, showToast }) {
                 ↻
               </div>
               <p style={{ fontWeight: 500, margin: '0 0 8px' }}>
-                The analysis failed or timed out. Your report and photo are saved.
+                {lang === 'tl' ? 'Naka-save ang ulat at larawan. Hindi natapos ang pagsusuri.' : 'Report and photo saved. Analysis could not finish.'}
               </p>
               <p className="sm mu" style={{ margin: '0 0 16px' }}>
-                {diag?.rawResponse?.error || 'Check your connection and try again.'}
+                {t(diag.failureCode || 'aiUnavailable')}
               </p>
               <button type="button" className="btn w" onClick={handleRetry} disabled={retrying}>
-                {retrying ? 'Retrying...' : 'Try again'}
+                {retrying ? (lang === 'tl' ? 'Sinusubukan...' : 'Retrying...') : (lang === 'tl' ? 'Subukan muli' : 'Try again')}
               </button>
             </div>
           )}
@@ -1791,13 +1816,6 @@ function ReportDetailPage({ user, showToast }) {
                   <p className="sm mu" style={{ margin: '0 0 12px' }}>
                     Recommendations are shown, but with a clear warning. Confirm with an agronomist before acting.
                   </p>
-                  <button
-                    type="button"
-                    className="btn s w"
-                    onClick={() => showToast('Flagged in AI Review queue for agronomist verification.')}
-                  >
-                    Request expert review
-                  </button>
                 </div>
               )}
 
@@ -2213,7 +2231,7 @@ function DeltaLabel({ value, suffix = '', invertColor = false }) {
 }
 
 function DashboardPage({ user }) {
-  const { t } = useLang()
+  const { t, lang } = useLang()
   const navigate = useNavigate()
   const isAdmin = user?.role === 'ADMIN'
 
@@ -2289,7 +2307,7 @@ function DashboardPage({ user }) {
     return { name: c, value: count, pct, color: CROP_COLORS[c] || '#1e5641' }
   }).filter((c) => c.value > 0)
 
-  const highCases = reports.filter((r) => r.severity >= 4).slice(0, 6)
+  const highCases = reports.filter((r) => r.severity >= (data?.severityAlertLevel ?? 4)).slice(0, 6)
 
 
   return (
@@ -2501,7 +2519,7 @@ function DashboardPage({ user }) {
                 <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#dc2626', marginRight: 4 }} />High</span>
               </div>
             </div>
-            <ReportsMap reports={reports} />
+            <ReportsMap reports={reports} lang={lang} />
           </div>
         </div>
       ) : (

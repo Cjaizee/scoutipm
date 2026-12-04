@@ -3,11 +3,12 @@ import { reportVisibilityWhere, privateResponse } from '../middleware/reportVisi
 import { prisma } from '../config/prisma.js'
 import { requireAuth } from '../middleware/auth.js'
 
+import { getSettings } from '../config/settingsStore.js'
 import { withReportPhoto } from '../config/reportPhotos.js'
 
 const router = Router()
 
-function summarize(reports) {
+function summarize(reports, settings) {
   const completed = reports.filter((r) => r.diagnosis?.status === 'COMPLETED')
   const avgConfidence = completed.length
     ? Math.round(
@@ -18,10 +19,10 @@ function summarize(reports) {
 
   return {
     totalReports: reports.length,
-    highSeverity: reports.filter((r) => r.severity >= 4).length,
+    highSeverity: reports.filter((r) => r.severity >= settings.severityAlertLevel).length,
     activeScouts: new Set(reports.map((r) => r.scoutId)).size,
     avgConfidence,
-    lowConfidence: completed.filter((r) => r.diagnosis?.lowConfidence).length,
+    lowConfidence: completed.filter(({ diagnosis }) => diagnosis.confidence == null || diagnosis.confidence < settings.lowConfidenceThreshold / 100).length,
     failedDiagnoses: reports.filter((r) => r.diagnosis?.status === 'FAILED').length,
   }
 }
@@ -80,8 +81,9 @@ router.get('/', requireAuth, privateResponse, async (req, res, next) => {
         : Promise.resolve(null),
     ])
 
-    const summary = summarize(reports)
-    const prevSummary = prevReports ? summarize(prevReports) : null
+    const settings = getSettings()
+    const summary = summarize(reports, settings)
+    const prevSummary = prevReports ? summarize(prevReports, settings) : null
 
     const deltas = prevSummary
       ? {
@@ -99,9 +101,10 @@ router.get('/', requireAuth, privateResponse, async (req, res, next) => {
       : null
 
     res.json({
+      severityAlertLevel: settings.severityAlertLevel,
       summary,
       deltas,
-      reports: reports.map(withReportPhoto),
+      reports: reports.map(report => withReportPhoto(report, settings)),
     })
   } catch (err) {
     next(err)

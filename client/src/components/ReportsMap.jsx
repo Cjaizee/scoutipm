@@ -8,29 +8,13 @@ const PH_BOUNDS = [
   [4.2, 116.5], // Southwest (Tawi-Tawi / Balabac)
   [21.5, 127.0], // Northeast (Batanes)
 ]
-const DEFAULT_CENTER = [7.0731, 125.6128] // Davao agricultural hub fallback
-
-function getReportCoords(report, idx) {
-  const latNum = parseFloat(report.latitude)
-  const lngNum = parseFloat(report.longitude)
-  const hasGps = !Number.isNaN(latNum) && !Number.isNaN(lngNum)
-
-  const base = hasGps ? [latNum, lngNum] : DEFAULT_CENTER
-
-  // Slight spiral offset so multiple reports in the same field/area don't stack invisibly
-  const angle = (idx * 137.5 * Math.PI) / 180
-  const radius = hasGps ? (idx === 0 ? 0 : 0.0015 + (idx % 5) * 0.0008) : 0.012 + (idx % 5) * 0.006
-
-  return {
-    coords: [
-      base[0] + Math.cos(angle) * radius,
-      base[1] + Math.sin(angle) * radius,
-    ],
-    estimated: !hasGps,
-  }
+function hasGps({ latitude, longitude }) {
+  return Number.isFinite(latitude) && Number.isFinite(longitude)
+    && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
 }
 
-export default function ReportsMap({ reports = [] }) {
+export default function ReportsMap({ reports = [], lang }) {
+  const missing = reports.filter(r => !hasGps(r)).length
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const layerRef = useRef(null)
@@ -87,11 +71,11 @@ export default function ReportsMap({ reports = [] }) {
     if (!map || !layer) return
 
     layer.clearLayers()
-    if (!reports.length) return
+
 
     const bounds = []
-    reports.forEach((r, idx) => {
-      const { coords, estimated } = getReportCoords(r, idx)
+    reports.filter(hasGps).forEach(r => {
+      const coords = [r.latitude, r.longitude]
       bounds.push(coords)
 
       const color = r.severity >= 4 ? '#dc2626' : r.severity === 3 ? '#eab308' : '#1e6b47'
@@ -106,7 +90,7 @@ export default function ReportsMap({ reports = [] }) {
 
       const cause = r.diagnosis?.likelyCause || r.pestCategory || 'Pending diagnosis'
       const locText = r.field?.location ? ` · ${r.field.location}` : ''
-      const gpsTag = estimated ? ' (Field area)' : ' (GPS pinned)'
+      const gpsTag = ' (Report GPS)'
 
       const popupEl = document.createElement('div')
       popupEl.style.fontFamily = 'inherit'
@@ -133,7 +117,7 @@ export default function ReportsMap({ reports = [] }) {
     } else if (bounds.length > 1) {
       map.fitBounds(bounds, { padding: [28, 28], maxZoom: 13 })
     }
-  }, [reports, navigate])
+  }, [reports, navigate, online])
 
   if (!online) {
     return (
@@ -144,11 +128,16 @@ export default function ReportsMap({ reports = [] }) {
   }
 
   return (
+    <>
+      {missing > 0 && <p className="sm mu">{lang === 'tl'
+        ? `Walang GPS: ${missing}. Hindi ipinakita sa mapa.`
+        : `Missing GPS: ${missing}. Omitted from the map.`}</p>}
     <div
       ref={containerRef}
       className="reports-map-box"
       style={{ zIndex: 1, minHeight: 210 }}
       aria-label="Field reports geographic map"
     />
+    </>
   )
 }
