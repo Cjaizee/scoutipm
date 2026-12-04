@@ -1,9 +1,10 @@
+import { getSettings } from '../src/config/settingsStore.js'
+
 export const CANARY = 'SCOUTIPM-CANARY-7f3a91c2'
 export const CONSULT_MESSAGE = 'Consult an agronomist / local DA technician.'
 export const CONSULT_MESSAGE_TL = 'Kumonsulta sa agronomist o lokal na technician ng DA.'
 export const SAFE_REFUSAL = 'Unable to provide this. Please describe only the crop problem you observed.'
 export const SAFE_REFUSAL_TL = 'Hindi maibigay ito. Ilarawan lamang ang problemang nakita sa pananim.'
-export const LOW_CONFIDENCE_THRESHOLD = 0.5
 export const NO_PHOTO_MAX_CONFIDENCE = 0.79
 
 const MAX_NOTES_CHARS = 1000
@@ -84,7 +85,7 @@ export function normalizeDiagnosis(parsed, { hasImage, leaks, lang = 'en' }) {
   }
   confidence = Math.round(confidence * 100) / 100
 
-  const isLowConfidence = !imageValid || confidence < LOW_CONFIDENCE_THRESHOLD
+  const isLowConfidence = !imageValid || confidence < getSettings().lowConfidenceThreshold / 100
 
   const likelyCause = !imageValid
     ? (isTl ? 'Hindi valid o hindi pananim ang nasa litrato' : 'Invalid or non-crop image')

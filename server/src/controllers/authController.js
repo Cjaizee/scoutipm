@@ -1,11 +1,12 @@
+import { sessionVersion } from '../middleware/session.js'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { prisma } from '../config/prisma.js'
 import { registerSchema, loginSchema } from '../validators/authValidator.js'
 
 // Generates 1-day session token with user ID in sub claim
-function createToken(userId) {
-  return jwt.sign({ sub: userId }, process.env.JWT_SECRET, { expiresIn: '1d' })
+function createToken(userId, passwordHash) {
+  return jwt.sign({ sub: userId, version: sessionVersion(passwordHash) }, process.env.JWT_SECRET, { expiresIn: '1d' })
 }
 
 // POST /api/auth/register
@@ -40,7 +41,7 @@ export async function register(req, res, next) {
       },
     })
 
-    const token = createToken(user.id)
+    const token = createToken(user.id, passwordHash)
     res.status(201).json({ token, user })
   } catch (err) {
     next(err)
@@ -67,7 +68,7 @@ export async function login(req, res, next) {
       return res.status(401).json(genericAuthError)
     }
 
-    const token = createToken(user.id)
+    const token = createToken(user.id, user.passwordHash)
     res.json({
       token,
       user: {

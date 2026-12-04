@@ -1,12 +1,14 @@
 import { Router } from 'express'
 import { reportVisibilityWhere, privateResponse } from '../middleware/reportVisibility.js'
-import { withReportPhoto } from '../config/reportPhotos.js'
+import { getSettings } from '../config/settingsStore.js'
+import { validatePhoto } from '../validators/photo.js'
+import { withReportPhoto, failureCode } from '../config/reportPhotos.js'
 import multer from 'multer'
 import crypto from 'crypto'
 import { z } from 'zod'
 import { prisma } from '../config/prisma.js'
 import { supabase } from '../config/supabase.js'
-import { requireAuth, requireOwnerOrAdmin } from '../middleware/auth.js'
+import { requireAuth, requireAdmin, requireOwnerOrAdmin } from '../middleware/auth.js'
 import { diagnoseLimiter } from '../middleware/rateLimiter.js'
 import { AppError } from '../middleware/errorHandler.js'
 import { diagnoseReport } from '../../services/aiService.js'
@@ -40,6 +42,12 @@ const CATEGORY_MAP = {
   OTHER: 'OTHER',
 }
 
+const coordinate = limit => z.preprocess(
+  value => typeof value === 'string' && !value.trim() ? null : value,
+  z.union([z.number(), z.string().trim().min(1).pipe(z.coerce.number())])
+    .pipe(z.number().min(-limit).max(limit)).nullish()
+)
+
 const createReportSchema = z.object({
   clientRequestId: z.string().uuid().optional(),
   fieldId: z.string().uuid('Invalid field selection'),
@@ -53,9 +61,11 @@ const createReportSchema = z.object({
   }),
   severity: z.coerce.number().int().min(1).max(5),
   notes: z.string().trim().max(500).optional().nullable(),
-  latitude: z.coerce.number().min(-90).max(90).optional().nullable(),
-  longitude: z.coerce.number().min(-180).max(180).optional().nullable(),
+  latitude: coordinate(90),
+  longitude: coordinate(180),
   lang: z.enum(['en', 'tl']).optional(),
+}).refine(data => (data.latitude == null) === (data.longitude == null), {
+  message: 'Provide both latitude and longitude or leave both empty.',
 })
 
 const updateReportSchema = z.object({
@@ -108,12 +118,12 @@ async function executeAndSaveDiagnosis({ reportId, crop, pestCategory, severity,
       },
     })
   } catch (err) {
-    console.error(`[AI Diagnosis Failed] reportId=${reportId}:`, err.message)
+    console.error(`[AI Diagnosis Failed] reportId=${reportId}:`, failureCode(err))
     return await prisma.diagnosis.update({
       where: { reportId },
       data: {
         status: 'FAILED',
-        rawResponse: { error: err.message },
+        rawResponse: { code: failureCode(err) },
       },
     })
   }
@@ -157,7 +167,8 @@ router.get('/', requireAuth, privateResponse, async (req, res, next) => {
       orderBy: { createdAt: 'desc' },
     })
 
-    res.json({ reports: reports.map(withReportPhoto) })
+    const settings = getSettings()
+    res.json({ reports: reports.map(report => withReportPhoto(report, settings)) })
   } catch (err) {
     next(err)
   }
@@ -219,6 +230,7 @@ router.post('/', requireAuth, privateResponse, diagnoseLimiter, upload.single('p
     const field = await prisma.field.findUnique({ where: { id: parsed.fieldId } })
     if (!field) throw new AppError(404, 'NOT_FOUND', 'Selected field does not exist.')
 
+    await validatePhoto(req.file)
     const ext = req.file.mimetype === 'image/png' ? 'png' : req.file.mimetype === 'image/webp' ? 'webp' : 'jpg'
     const storagePath = `${req.user.id}/${Date.now()}-${crypto.randomUUID()}.${ext}`
 
@@ -302,7 +314,7 @@ router.post(
       await prisma.diagnosis.upsert({
         where: { reportId: report.id },
         create: { reportId: report.id, status: 'PENDING' },
-        update: { status: 'PENDING' },
+        update: { status: 'PENDING', reviewedAt: null, reviewedByName: null },
       })
 
       const { data: blob, error: dlError } = await supabase.storage
@@ -330,6 +342,35 @@ router.post(
     }
   }
 )
+
+router.post('/:id/review', requireAuth, requireAdmin, privateResponse, async (req, res, next) => {
+  try {
+    const { updatedAt } = z.object({ updatedAt: z.string().datetime() }).parse(req.body)
+    const report = await prisma.report.findUnique({
+      where: { id: req.params.id },
+      include: reportInclude,
+    })
+    if (!report) throw new AppError(404, 'NOT_FOUND', 'Report not found.')
+
+    const current = report.diagnosis
+    if (!current || current.status === 'PENDING' || current.updatedAt.toISOString() !== updatedAt) {
+      throw new AppError(409, 'CONFLICT', 'The diagnosis changed. Refresh the report before reviewing.')
+    }
+    if (current.reviewedAt) return sendReport(res, report)
+
+    const saved = await prisma.diagnosis.updateMany({
+      where: { id: current.id, updatedAt: current.updatedAt, reviewedAt: null },
+      data: { reviewedAt: new Date(), reviewedByName: req.user.name },
+    })
+    if (!saved.count) throw new AppError(409, 'CONFLICT', 'The diagnosis changed. Refresh the report before reviewing.')
+
+    const updated = await prisma.report.findUnique({ where: { id: report.id }, include: reportInclude })
+    if (!updated) throw new AppError(404, 'NOT_FOUND', 'Report not found.')
+    sendReport(res, updated)
+  } catch (err) {
+    next(err)
+  }
+})
 
 // PATCH /api/reports/:id
 router.patch(

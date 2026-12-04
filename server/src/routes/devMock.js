@@ -1,4 +1,7 @@
 import { Router } from 'express'
+import { getSettings } from '../config/settingsStore.js'
+import { validatePhoto } from '../validators/photo.js'
+import { currentDiagnosis } from '../config/reportPhotos.js'
 import multer from 'multer'
 import crypto from 'crypto'
 import { diagnoseReport } from '../../services/aiService.js'
@@ -66,6 +69,7 @@ router.post('/reports', upload.single('photo'), async (req, res, next) => {
     if (!req.file) return res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Photo is required.' } })
 
     const field = fields.find((f) => f.id === req.body.fieldId) || fields[0]
+    await validatePhoto(req.file)
     const photoUrl = `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`
 
     const ai = await diagnoseReport({
@@ -114,18 +118,20 @@ router.delete('/reports/:id', (req, res) => {
 
 // Dashboard
 router.get('/dashboard', (_req, res) => {
+  const settings = getSettings()
   const completed = reports.filter((r) => r.diagnosis?.status === 'COMPLETED')
   const avgConfidence = completed.length
     ? Math.round((completed.reduce((acc, r) => acc + (r.diagnosis?.confidence || 0), 0) / completed.length) * 100)
     : 0
 
   res.json({
+    severityAlertLevel: settings.severityAlertLevel,
     summary: {
       totalReports: reports.length,
-      highSeverity: reports.filter((r) => r.severity >= 4).length,
+      highSeverity: reports.filter((r) => r.severity >= settings.severityAlertLevel).length,
       activeScouts: 1,
       avgConfidence,
-      lowConfidence: completed.filter((r) => r.diagnosis?.lowConfidence).length,
+      lowConfidence: completed.filter((r) => currentDiagnosis(r.diagnosis, settings).lowConfidence).length,
       failedDiagnoses: reports.filter((r) => r.diagnosis?.status === 'FAILED').length,
     },
     reports,

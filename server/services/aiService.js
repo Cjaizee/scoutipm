@@ -94,7 +94,7 @@ export async function diagnoseReport({ crop, pestCategory, severity, notes, imag
       },
     })
   } catch (err) {
-    throw new Error(`AI diagnosis failed: ${err.message}`)
+    throw new Error(`AI diagnosis failed: ${err.message}`, { cause: err })
   }
 
   const rawText = out.res.text ?? '{}'
