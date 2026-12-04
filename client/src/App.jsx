@@ -2332,25 +2332,37 @@ function DashboardPage({ user }) {
           <div className="mu">{isAdmin ? t('dashSubAdmin') : t('dashSubUser')}</div>
         </div>
 
-        <div className="header-controls">
-          <label style={{ width: 150 }}>
-            <span className="mu" style={{ fontSize: 11 }}>{t('crop')}</span>
-            <select value={crop} onChange={(e) => setCrop(e.target.value)}>
-              <option value="All crops">{t('allCrops')}</option>
-              {CROPS.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-          <label style={{ width: 145 }}>
-            <span className="mu" style={{ fontSize: 11 }}>{t('startDate')}</span>
-            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-          </label>
-          <label style={{ width: 145 }}>
-            <span className="mu" style={{ fontSize: 11 }}>{t('endDate')}</span>
-            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-          </label>
-        </div>
+      <div className="header-controls">
+       <label style={{ width: 150 }}>
+         <span className="mu" style={{ fontSize: 11 }}>{t('crop')}</span>
+         <select value={crop} onChange={(e) => setCrop(e.target.value)}>
+           <option value="All crops">{t('allCrops')}</option>
+           {CROPS.map((c) => (
+             <option key={c} value={c}>{c}</option>
+           ))}
+         </select>
+       </label>
+       <label style={{ width: 145 }}>
+         <span className="mu" style={{ fontSize: 11 }}>{t('startDate')}</span>
+         <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+       </label>
+       <label style={{ width: 145 }}>
+         <span className="mu" style={{ fontSize: 11 }}>{t('endDate')}</span>
+         <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+       </label>
+       {(from || to) && (
+         <button
+           type="button"
+           className="btn s"
+           onClick={() => {
+             setFrom('')
+             setTo('')
+           }}
+         >
+           {t('clearDates')}
+         </button>
+       )}
+     </div>
       </div>
 
       <div className="g g3" style={{ marginBottom: 16 }}>
@@ -2534,11 +2546,11 @@ function DashboardPage({ user }) {
           <div className="card" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
               <h3>{t('reportsMap')}</h3>
-              <div style={{ display: 'flex', gap: 10, fontSize: 11 }}>
-                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#1e6b47', marginRight: 4 }} />Low</span>
-                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#eab308', marginRight: 4 }} />Moderate</span>
-                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#dc2626', marginRight: 4 }} />High</span>
-              </div>
+           <div style={{ display: 'flex', gap: 10, fontSize: 11 }}>
+             <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#1e6b47', marginRight: 4 }} />{t('sev1')}</span>
+             <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#eab308', marginRight: 4 }} />{t('sev3')}</span>
+             <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#dc2626', marginRight: 4 }} />{t('sev4')}</span>
+           </div>
             </div>
             <ReportsMap
               reports={reports}
