@@ -4,6 +4,7 @@ import { prisma } from '../config/prisma.js'
 import { requireAuth } from '../middleware/auth.js'
 
 import { getSettings } from '../config/settingsStore.js'
+import { caseAttention } from '../config/caseAttention.js'
 import { withReportPhoto } from '../config/reportPhotos.js'
 
 const router = Router()
@@ -70,6 +71,14 @@ router.get('/', requireAuth, privateResponse, async (req, res, next) => {
           scout: { select: { id: true, name: true } },
           field: { select: { id: true, name: true, crop: true, location: true } },
           diagnosis: true,
+          ...(req.user.role === 'ADMIN' ? {
+            followUps: {
+              where: { severity: { not: null } },
+              orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+              take: 2,
+              select: { severity: true },
+            },
+          } : {}),
         },
         orderBy: { createdAt: 'desc' },
       }),
@@ -100,11 +109,19 @@ router.get('/', requireAuth, privateResponse, async (req, res, next) => {
         }
       : null
 
+    const monitoringAlerts = req.user.role === 'ADMIN'
+      ? reports.flatMap(report => {
+          const attention = caseAttention(report, settings.severityAlertLevel)
+          return attention ? [{ id: report.id, fieldName: report.field.name, ...attention }] : []
+        })
+      : []
+
     res.json({
       severityAlertLevel: settings.severityAlertLevel,
       summary,
       deltas,
-      reports: reports.map(report => withReportPhoto(report, settings)),
+      monitoringAlerts,
+      reports: reports.map(({ followUps, ...report }) => withReportPhoto(report, settings)),
     })
   } catch (err) {
     next(err)
