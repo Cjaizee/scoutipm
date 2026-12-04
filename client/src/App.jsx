@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Routes, Route, Navigate, Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { apiFetch, getToken, setToken } from './api.js'
+import ReportCaseMonitoring from './components/ReportCaseMonitoring.jsx'
 import ReportPhoto from './ReportPhoto.jsx'
 import OfflineReports from './OfflineReports.jsx'
 import ReportsMap from './components/ReportsMap.jsx'
@@ -50,6 +51,22 @@ const CAT_LABEL = {
   OTHER: 'Other',
 }
 const CROPS = ['Rice', 'Corn', 'Tomato', 'Banana', 'Other']
+
+function reportNeedsAttention(r, alertIds) {
+  if (!r) return false
+  if (r.needsAttention === true) return true
+  if (r.monitoring?.needsAttention === true) return true
+  if (r.caseMonitoring?.needsAttention === true) return true
+  if (r.latestFollowUp?.needsAttention === true) return true
+  if (Array.isArray(r.followUps) && r.followUps.length > 0) {
+    const latest = r.followUps[0]
+    if (latest?.needsAttention && r.caseStatus !== 'RESOLVED' && latest?.status !== 'RESOLVED') {
+      return true
+    }
+  }
+  if (alertIds && alertIds.has(r.id)) return true
+  return false
+}
 
 async function compressImage(file) {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error('Use a JPG, PNG or WebP image.')
@@ -107,6 +124,16 @@ function StatusBadge({ diagnosis }) {
   )
 }
 
+function NeedsAttentionBadge() {
+  const { lang } = useLang()
+  return (
+    <span className="badge-attention" title={lang === 'tl' ? 'Kailangan ng agarang pansin' : 'Follow-up requires attention'}>
+      <span className="badge-attention-dot" aria-hidden="true" />
+      {lang === 'tl' ? 'Dapat tingnan' : 'Needs attention'}
+    </span>
+  )
+}
+
 function SeverityBadge({ n }) {
   const { t } = useLang()
   const cls = n === 5 ? 'crit' : n === 4 ? 'hi' : n === 3 ? 'mo' : ''
@@ -118,33 +145,28 @@ function SeverityBadge({ n }) {
   )
 }
 
-function ConfirmModal({ open, title, message, confirmLabel = 'Delete', busy = false, onCancel, onConfirm }) {
+function ConfirmModal({ open, title, message, confirmLabel = 'Delete', busy = false, error, onCancel, onConfirm }) {
+  const dialogRef = useRef(null)
+
+  useEffect(() => {
+    if (open && !dialogRef.current.open) dialogRef.current.showModal()
+  }, [open])
+
   if (!open) return null
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
+      className="card confirm-dialog"
       aria-labelledby="confirm-modal-title"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(11, 20, 16, 0.52)',
-        backdropFilter: 'blur(3px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 60,
-        padding: 16,
+      aria-describedby="confirm-modal-message"
+      onCancel={event => {
+        event.preventDefault()
+        if (!busy) onCancel()
       }}
-      onClick={onCancel}
     >
-      <div
-        className="card"
-        style={{ width: '100%', maxWidth: 420, boxShadow: 'var(--shadow-lg)' }}
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-          <span
+          <span aria-hidden="true"
             style={{
               width: 38,
               height: 38,
@@ -161,11 +183,12 @@ function ConfirmModal({ open, title, message, confirmLabel = 'Delete', busy = fa
           </span>
           <div>
             <h3 id="confirm-modal-title" style={{ fontSize: 16 }}>{title}</h3>
-            <p className="sm mu" style={{ margin: '6px 0 0' }}>{message}</p>
+            <div id="confirm-modal-message" className="sm mu" style={{ marginTop: 6 }}>{message}</div>
           </div>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
-          <button type="button" className="btn s" onClick={onCancel} disabled={busy}>
+        {error && <p className="al d" role="alert" style={{ marginTop: 16 }}>{error}</p>}
+        <div className="confirm-dialog-actions">
+          <button type="button" className="btn s" autoFocus onClick={onCancel} disabled={busy}>
             Cancel
           </button>
           <button type="button" className="btn d" onClick={onConfirm} disabled={busy}>
@@ -173,7 +196,7 @@ function ConfirmModal({ open, title, message, confirmLabel = 'Delete', busy = fa
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }
 
@@ -486,7 +509,7 @@ function PasswordInput({ value, onChange, required = false, minLength, placehold
   )
 }
 
-function LoginPage({ onAuth, showToast }) {
+function LoginPage({ onAuth, showToast, theme, onToggleTheme }) {
   const [isRegister, setIsRegister] = useState(false)
   const [allowRegister, setAllowRegister] = useState(true)
   const [name, setName] = useState('')
@@ -517,7 +540,8 @@ function LoginPage({ onAuth, showToast }) {
       const data = await apiFetch(endpoint, { method: 'POST', body: JSON.stringify(payload) })
       setToken(data.token)
       onAuth(data.user)
-      showToast(`Welcome, ${data.user.name.split(' ')[0]}!`)
+      const displayName = data.user.name === 'System Administrator' ? 'Admin' : data.user.name.split(' ')[0]
+      showToast(`Welcome, ${displayName}!`)
       navigate('/dashboard')
     } catch (err) {
       setError(err.message)
@@ -568,7 +592,18 @@ function LoginPage({ onAuth, showToast }) {
         </div>
       </div>
 
-      <div className="auth-panel">
+      <div className="auth-panel" style={{ position: 'relative' }}>
+        <button
+          type="button"
+          className="theme-btn"
+          onClick={onToggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+          style={{ position: 'absolute', top: 18, right: 18 }}
+        >
+          {theme === 'dark' ? <IconSun width={16} height={16} /> : <IconMoon width={16} height={16} />}
+        </button>
+
         <div className="auth-box">
           <div className="brand" style={{ paddingLeft: 0, marginBottom: 6, justifyContent: 'flex-start' }}>
             <LeafMark />
@@ -682,6 +717,8 @@ function ReportsPage({ user, onlyReview = false }) {
   const { lang, t } = useLang()
   const isAdmin = user?.role === 'ADMIN'
   const [reports, setReports] = useState([])
+  const [alertIds, setAlertIds] = useState(() => new Set())
+  const [onlyAttention, setOnlyAttention] = useState(false)
   const [fields, setFields] = useState([])
   const [filtersOpen, setFiltersOpen] = useState(true)
   const [scope, setScope] = useState('shared')
@@ -717,7 +754,10 @@ function ReportsPage({ user, onlyReview = false }) {
       if (to) params.set('to', to)
       if (q.trim()) params.set('q', q.trim())
 
-      const data = await apiFetch(`/reports?${params.toString()}`, { signal })
+      const [data, dashData] = await Promise.all([
+        apiFetch(`/reports?${params.toString()}`, { signal }),
+        apiFetch('/dashboard', { signal }).catch(() => null),
+      ])
       if (signal?.aborted) return
       let list = data.reports || []
       if (onlyReview) {
@@ -730,6 +770,7 @@ function ReportsPage({ user, onlyReview = false }) {
             )
         )
       }
+      setAlertIds(new Set((dashData?.monitoringAlerts || []).map((a) => a.id)))
       setReports(list)
       setPage(1)
     } catch (err) {
@@ -759,11 +800,21 @@ function ReportsPage({ user, onlyReview = false }) {
     setFrom('')
     setTo('')
     setQ('')
+    setOnlyAttention(false)
   }
 
-  const totalPages = Math.max(1, Math.ceil(reports.length / PAGE_SIZE))
+  const attentionCount = reports.filter((r) => reportNeedsAttention(r, alertIds)).length
+  const visibleReports = onlyAttention
+    ? reports.filter((r) => reportNeedsAttention(r, alertIds))
+    : reports
+
+  const hasActiveFilters = Boolean(
+    q || from || fieldId || crop !== 'All crops' || severity || status || onlyAttention
+  )
+
+  const totalPages = Math.max(1, Math.ceil(visibleReports.length / PAGE_SIZE))
   const startIdx = (page - 1) * PAGE_SIZE
-  const paginated = reports.slice(startIdx, startIdx + PAGE_SIZE)
+  const paginated = visibleReports.slice(startIdx, startIdx + PAGE_SIZE)
 
   return (
     <>
@@ -935,7 +986,7 @@ function ReportsPage({ user, onlyReview = false }) {
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 12, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div style={{ display: 'flex', gap: 10, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
         <input
           type="search"
           value={q}
@@ -943,6 +994,21 @@ function ReportsPage({ user, onlyReview = false }) {
           placeholder="Search report by field, pest or scout..."
           style={{ flex: 1, minWidth: 200, margin: 0 }}
         />
+        <button
+          type="button"
+          className={`filter-chip-attention ${onlyAttention ? 'active' : ''}`}
+          aria-pressed={onlyAttention}
+          onClick={() => {
+            setOnlyAttention((v) => !v)
+            setPage(1)
+          }}
+        >
+          <span className="badge-attention-dot" aria-hidden="true" />
+          <span>{lang === 'tl' ? 'Dapat tingnan' : 'Needs attention'}</span>
+          {attentionCount > 0 && (
+            <span className="filter-chip-count">{attentionCount}</span>
+          )}
+        </button>
         <Link className="btn" to="/report/new">
           <IconPlus width={14} height={14} /> {t('newReport')}
         </Link>
@@ -977,18 +1043,18 @@ function ReportsPage({ user, onlyReview = false }) {
                 <tr>
                   <td colSpan={9} className="empty-state">
                     <div style={{ fontWeight: 600, color: 'var(--tx)', marginBottom: 4 }}>
-                      {q || from || fieldId || crop !== 'All crops' || severity || status
+                      {hasActiveFilters
                         ? 'No matching reports'
                         : scope === 'mine'
                           ? 'No personal reports yet'
                           : 'No reports found'}
                     </div>
                     <div className="sm mu" style={{ marginBottom: 14 }}>
-                      {q || from || fieldId || crop !== 'All crops' || severity || status
+                      {hasActiveFilters
                         ? 'Try adjusting or clearing your filters.'
                         : 'Log a new crop photo to start AI-assisted scouting.'}
                     </div>
-                    {q || from || fieldId || crop !== 'All crops' || severity || status ? (
+                    {hasActiveFilters ? (
                       <button type="button" className="btn s" onClick={handleReset}>
                         Clear filters
                       </button>
@@ -1000,28 +1066,40 @@ function ReportsPage({ user, onlyReview = false }) {
                   </td>
                 </tr>
               ) : (
-                paginated.map((r) => (
-                  <tr key={r.id} className="k" onClick={() => navigate(`/report/${r.id}`)}>
-                    <td>
-                      {r.photoUrl ? <ReportPhoto className="th" src={r.photoUrl} alt="" /> : <span className="th" />}
-                    </td>
-                    <td style={{ fontWeight: 600 }}>{r.field?.name}</td>
-                    <td>{r.field?.crop}</td>
-                    <td style={{ fontWeight: 500 }}>{r.diagnosis?.likelyCause || 'Pending'}</td>
-                    <td><SeverityBadge n={r.severity} /></td>
-                    <td><StatusBadge diagnosis={r.diagnosis} /></td>
-                    <td>{r.scout?.name}</td>
-                    <td className="mu" style={{ whiteSpace: 'nowrap' }}>
-                      {new Date(r.createdAt).toLocaleString('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                        hour: 'numeric',
-                        minute: '2-digit',
-                      })}
-                    </td>
-                    <td style={{ color: 'var(--f)', fontWeight: 600, whiteSpace: 'nowrap' }}>View →</td>
-                  </tr>
-                ))
+                paginated.map((r) => {
+                  const needsAttention = reportNeedsAttention(r, alertIds)
+                  return (
+                    <tr
+                      key={r.id}
+                      className={`k ${needsAttention ? 'row-attention' : ''}`}
+                      onClick={() => navigate(`/report/${r.id}`)}
+                    >
+                      <td>
+                        {r.photoUrl ? <ReportPhoto className="th" src={r.photoUrl} alt="" /> : <span className="th" />}
+                      </td>
+                      <td style={{ fontWeight: 600 }}>{r.field?.name}</td>
+                      <td>{r.field?.crop}</td>
+                      <td style={{ fontWeight: 500 }}>{r.diagnosis?.likelyCause || 'Pending'}</td>
+                      <td><SeverityBadge n={r.severity} /></td>
+                      <td>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                          <StatusBadge diagnosis={r.diagnosis} />
+                          {needsAttention && <NeedsAttentionBadge />}
+                        </div>
+                      </td>
+                      <td>{r.scout?.name}</td>
+                      <td className="mu" style={{ whiteSpace: 'nowrap' }}>
+                        {new Date(r.createdAt).toLocaleString('en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: 'numeric',
+                          minute: '2-digit',
+                        })}
+                      </td>
+                      <td style={{ color: 'var(--f)', fontWeight: 600, whiteSpace: 'nowrap' }}>View →</td>
+                    </tr>
+                  )
+                })
               )}
             </tbody>
           </table>
@@ -1037,48 +1115,64 @@ function ReportsPage({ user, onlyReview = false }) {
         ) : paginated.length === 0 ? (
           <div className="card empty-state">
             <div className="mu" style={{ marginBottom: 12 }}>
-              {q || from || fieldId || crop !== 'All crops' || severity || status
+              {hasActiveFilters
                 ? 'No reports match your current filters.'
                 : 'No reports found.'}
             </div>
-            <Link className="btn" to="/report/new">
-              <IconPlus width={14} height={14} /> Submit a report
-            </Link>
+            {hasActiveFilters ? (
+              <button type="button" className="btn s" onClick={handleReset}>
+                Clear filters
+              </button>
+            ) : (
+              <Link className="btn" to="/report/new">
+                <IconPlus width={14} height={14} /> Submit a report
+              </Link>
+            )}
           </div>
         ) : (
-          paginated.map((r) => (
-            <div key={r.id} className="mobile-report-card" onClick={() => navigate(`/report/${r.id}`)}>
-              {r.photoUrl ? (
-                <ReportPhoto src={r.photoUrl} alt="" style={{ width: 64, height: 64, borderRadius: 10, objectFit: 'cover', flexShrink: 0, background: 'var(--tint)' }} />
-              ) : (
-                <span style={{ width: 64, height: 64, borderRadius: 10, background: 'var(--tint)', flexShrink: 0 }} />
-              )}
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                  <div style={{ fontWeight: 600, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {r.diagnosis?.likelyCause || 'Pending diagnosis'}
+          paginated.map((r) => {
+            const needsAttention = reportNeedsAttention(r, alertIds)
+            return (
+              <div
+                key={r.id}
+                className={`mobile-report-card ${needsAttention ? 'card-attention' : ''}`}
+                onClick={() => navigate(`/report/${r.id}`)}
+              >
+                {r.photoUrl ? (
+                  <ReportPhoto src={r.photoUrl} alt="" style={{ width: 64, height: 64, borderRadius: 10, objectFit: 'cover', flexShrink: 0, background: 'var(--tint)' }} />
+                ) : (
+                  <span style={{ width: 64, height: 64, borderRadius: 10, background: 'var(--tint)', flexShrink: 0 }} />
+                )}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                    <div style={{ fontWeight: 600, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {r.diagnosis?.likelyCause || 'Pending diagnosis'}
+                    </div>
+                    <SeverityBadge n={r.severity} />
                   </div>
-                  <SeverityBadge n={r.severity} />
-                </div>
-                <div className="sm mu" style={{ marginTop: 2 }}>
-                  {r.field?.name} · {r.field?.crop}
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, gap: 8 }}>
-                  <StatusBadge diagnosis={r.diagnosis} />
-                  <span className="mu" style={{ fontSize: 11 }}>
-                    {new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                  </span>
+                  <div className="sm mu" style={{ marginTop: 2 }}>
+                    {r.field?.name} · {r.field?.crop}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, gap: 6, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <StatusBadge diagnosis={r.diagnosis} />
+                      {needsAttention && <NeedsAttentionBadge />}
+                    </div>
+                    <span className="mu" style={{ fontSize: 11, marginLeft: 'auto' }}>
+                      {new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))
+            )
+          })
         )}
       </div>
 
-      {reports.length > 0 && (
+      {visibleReports.length > 0 && (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, flexWrap: 'wrap', gap: 10 }}>
           <div className="sm mu">
-            Showing {startIdx + 1}–{Math.min(startIdx + PAGE_SIZE, reports.length)} of {reports.length} reports
+            Showing {startIdx + 1}–{Math.min(startIdx + PAGE_SIZE, visibleReports.length)} of {visibleReports.length} reports
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
@@ -1338,7 +1432,7 @@ function NewReportPage({ user, showToast }) {
             </div>
           </div>
 
-<div style={{ marginTop: 16 }}>
+          <div style={{ marginTop: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <label style={{ margin: 0 }}>{t('severityLabel')}</label>
               <button
@@ -1399,7 +1493,7 @@ function NewReportPage({ user, showToast }) {
               <div className="mu">{t(`sev${severity}Desc`)}</div>
             </div>
 
-{/* Optional full 1–5 reference guide (mobile-friendly stacked rows) */}
+            {/* Optional full 1–5 reference guide (mobile-friendly stacked rows) */}
             {showSevGuide && (
               <div
                 style={{
@@ -1598,6 +1692,7 @@ function ReportDetailPage({ user, showToast }) {
   const canModify = user.role === 'ADMIN' || report.scoutId === user.id
   const ipmSteps = formatIpmSteps(diag?.recommendedAction, diag?.rawResponse?.lang || lang)
   const shortCode = `R-${report.id.slice(0, 4).toUpperCase()}`
+  const needsAttention = reportNeedsAttention(report)
 
   return (
     <>
@@ -1606,7 +1701,10 @@ function ReportDetailPage({ user, showToast }) {
       </div>
       <div className="page-header-card">
         <div>
-          <h1>{report.field?.name} · {report.field?.crop}</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <h1>{report.field?.name} · {report.field?.crop}</h1>
+            {needsAttention && <NeedsAttentionBadge />}
+          </div>
           <div className="mu">
             Report #{shortCode} · {new Date(report.createdAt).toLocaleString()} by {report.scout?.name}
           </div>
@@ -1630,7 +1728,6 @@ function ReportDetailPage({ user, showToast }) {
 
       <div className="split-detail">
         <div className="card">
-          
           {report.photoUrl && (
             <ReportPhoto
               src={report.photoUrl}
@@ -1870,6 +1967,13 @@ function ReportDetailPage({ user, showToast }) {
           )}
         </div>
       </div>
+
+      <ReportCaseMonitoring
+        key={report.id}
+        report={report}
+        canManage={canModify}
+        guidance={diag?.status === 'COMPLETED' ? ipmSteps : []}
+      />
 
       <ConfirmModal
         open={confirmDelete}
@@ -2237,7 +2341,7 @@ function DeltaLabel({ value, suffix = '', invertColor = false }) {
   )
 }
 
-function DashboardPage({ user }) {
+function DashboardPage({ user, showToast }) {
   const { t, lang } = useLang()
   const navigate = useNavigate()
   const isAdmin = user?.role === 'ADMIN'
@@ -2245,6 +2349,10 @@ function DashboardPage({ user }) {
   const [crop, setCrop] = useState('All crops')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
+  const [exportMonth, setExportMonth] = useState(() => {
+    const now = new Date()
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  })
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -2288,13 +2396,85 @@ function DashboardPage({ user }) {
   }
   const deltas = data?.deltas || {}
   const reports = data?.reports || []
+  const alertIds = new Set((data?.monitoringAlerts || []).map((a) => a.id))
+
+  function handleExportMonthlyCsv() {
+    const monthlyReports = reports.filter((r) => {
+      if (!r.createdAt) return false
+      const d = new Date(r.createdAt)
+      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+      return ym === exportMonth
+    })
+
+    if (!monthlyReports.length) {
+      showToast(t('noReportsForMonth'), true)
+      return
+    }
+
+    const headers = [
+      'Report ID',
+      'Date',
+      'Field',
+      'Crop',
+      'Scout',
+      'Category',
+      'Severity (1-5)',
+      'AI Diagnosis',
+      'Confidence (%)',
+      'AI Status',
+      'Latitude',
+      'Longitude',
+      'Notes',
+    ]
+
+    const escapeCsv = (val) => {
+      const str = String(val ?? '').replace(/"/g, '""')
+      return `"${str}"`
+    }
+
+    const rows = monthlyReports.map((r) => [
+      `R-${r.id.slice(0, 4).toUpperCase()}`,
+      new Date(r.createdAt).toLocaleDateString('en-CA'),
+      r.field?.name || '',
+      r.field?.crop || '',
+      r.scout?.name || '',
+      CAT_LABEL[r.pestCategory] || r.pestCategory || '',
+      r.severity ?? '',
+      r.diagnosis?.likelyCause || '',
+      r.diagnosis?.confidence != null ? Math.round(r.diagnosis.confidence * 100) : '',
+      r.diagnosis?.status || 'PENDING',
+      r.latitude ?? '',
+      r.longitude ?? '',
+      r.notes || '',
+    ])
+
+    const csvContent =
+      '\uFEFF' +
+      [headers.map(escapeCsv).join(','), ...rows.map((row) => row.map(escapeCsv).join(','))].join('\n')
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    const cropSlug = crop === 'All crops' ? 'all-crops' : crop.toLowerCase().replace(/\s+/g, '-')
+    link.href = url
+    link.download = `ScoutIPM-Monthly-Report-${exportMonth}-${cropSlug}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    showToast(t('exportSuccess'))
+  }
 
   const dayMap = new Map()
     ;[...reports].reverse().forEach((r) => {
       const label = new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
       dayMap.set(label, (dayMap.get(label) || 0) + 1)
     })
-  const overTimeData = Array.from(dayMap.entries()).map(([date, count]) => ({ date, count }))
+  const rawOverTime = Array.from(dayMap.entries()).map(([date, count]) => ({ date, count }))
+  const overTimeData =
+    rawOverTime.length === 1
+      ? [{ date: '', count: 0 }, rawOverTime[0]]
+      : rawOverTime
 
   const pestOrder = [
     ['INSECT', 'Insect'],
@@ -2314,8 +2494,11 @@ function DashboardPage({ user }) {
     return { name: c, value: count, pct, color: CROP_COLORS[c] || '#1e5641' }
   }).filter((c) => c.value > 0)
 
-  const highCases = reports.filter((r) => r.severity >= (data?.severityAlertLevel ?? 4)).slice(0, 6)
-
+  const alertLevel = data?.severityAlertLevel ?? 4
+  const highCases = reports.filter((r) => r.severity >= alertLevel).slice(0, 6)
+  const recentReports = reports.slice(0, 5)
+  const fieldsScoutedCount = new Set(reports.map((r) => r.fieldId)).size
+  const myReportsCount = reports.filter((r) => r.scoutId === user.id).length
 
   return (
     <>
@@ -2343,8 +2526,55 @@ function DashboardPage({ user }) {
             <span className="mu" style={{ fontSize: 11 }}>{t('endDate')}</span>
             <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </label>
+          {(from || to) && (
+            <button
+              type="button"
+              className="btn s"
+              onClick={() => {
+                setFrom('')
+                setTo('')
+              }}
+            >
+              {t('clearDates')}
+            </button>
+          )}
+          <label style={{ width: 155 }}>
+            <span className="mu" style={{ fontSize: 11 }}>{t('exportMonthLabel')}</span>
+            <input
+              type="month"
+              value={exportMonth}
+              onChange={(e) => setExportMonth(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="btn"
+            onClick={handleExportMonthlyCsv}
+          >
+            {t('exportCsvBtn')}
+          </button>
         </div>
       </div>
+
+      {isAdmin && data?.monitoringAlerts?.length > 0 && (
+        <section className="card case-monitoring" aria-labelledby="monitoring-alerts-title">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+            <h2 id="monitoring-alerts-title">{lang === 'tl' ? 'Mga follow-up na dapat tingnan' : 'Follow-ups that need attention'}</h2>
+            <NeedsAttentionBadge />
+          </div>
+          <ul className="case-alert-list">
+            {data.monitoringAlerts.map(alert => (
+              <li key={alert.id}>
+                <Link to={'/report/' + alert.id}>{alert.fieldName}</Link>
+                <span className="sm mu">
+                  {alert.increased ? alert.previousSeverity + '/5 → ' : ''}{alert.severity}/5
+                  {alert.thresholdReached && (lang === 'tl' ? ' · Umabot sa alert threshold' : ' · Alert threshold reached')}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="g g3" style={{ marginBottom: 16 }}>
         <div className="card">
@@ -2381,7 +2611,14 @@ function DashboardPage({ user }) {
                     itemStyle={{ color: 'var(--tx)' }}
                     labelStyle={{ color: 'var(--mu)', fontWeight: 600 }}
                   />
-                  <Area type="monotone" dataKey="count" stroke="#2e8b66" strokeWidth={2.2} fill="url(#scoutArea)" />
+                  <Area
+                    type="monotone"
+                    dataKey="count"
+                    stroke="#2e8b66"
+                    strokeWidth={2.2}
+                    fill="url(#scoutArea)"
+                    dot={{ r: 3.5, fill: '#2e8b66', strokeWidth: 0 }}
+                  />
                 </AreaChart>
               </ResponsiveContainer>
             )}
@@ -2521,65 +2758,85 @@ function DashboardPage({ user }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
               <h3>{t('reportsMap')}</h3>
               <div style={{ display: 'flex', gap: 10, fontSize: 11 }}>
-                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#1e6b47', marginRight: 4 }} />Low</span>
-                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#eab308', marginRight: 4 }} />Moderate</span>
-                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#dc2626', marginRight: 4 }} />High</span>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#1e6b47', marginRight: 4 }} />{t('sev1')}</span>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#eab308', marginRight: 4 }} />{t('sev3')}</span>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#dc2626', marginRight: 4 }} />{t('sev4')}</span>
               </div>
             </div>
             <ReportsMap
               reports={reports}
               lang={lang}
-              alertLevel={data?.severityAlertLevel ?? 4}
+              alertLevel={alertLevel}
             />
           </div>
         </div>
       ) : (
-        <div className="g g4 mobile-kpi-grid" style={{ marginBottom: 20 }}>
-          <div className="card card-hover">
-            <div className="kpi-head">
-              <span className="cap mu">{t('totalReports')}</span>
-              <span className="kpi-icon"><IconReports /></span>
+        <div className="g split-detail" style={{ marginBottom: 20 }}>
+          <div className="g g2 mobile-kpi-grid">
+            <div className="card card-hover">
+              <div className="kpi-head">
+                <span className="cap mu">{t('totalReports')}</span>
+                <span className="kpi-icon"><IconReports /></span>
+              </div>
+              <div className="kpi">{summary.totalReports}</div>
+              <div className="sm mu" style={{ marginTop: 6 }}>
+                {myReportsCount} {t('mySubmissions')}
+              </div>
             </div>
-            <div className="kpi">{summary.totalReports}</div>
-            <DeltaLabel value={deltas.totalReportsPct} suffix="%" />
+
+            <div className="card card-hover">
+              <div className="kpi-head">
+                <span className="cap mu">{t('highSeverity')}</span>
+                <span className="kpi-icon" style={{ background: 'var(--hi-bg)', color: 'var(--hi)' }}><IconAlert /></span>
+              </div>
+              <div className="kpi">{summary.highSeverity}</div>
+              <DeltaLabel value={deltas.highSeverityDiff} invertColor />
+            </div>
+
+            <div className="card card-hover">
+              <div className="kpi-head">
+                <span className="cap mu">{t('fieldsScouted')}</span>
+                <span className="kpi-icon"><IconFields /></span>
+              </div>
+              <div className="kpi">{fieldsScoutedCount}</div>
+              <div className="sm mu" style={{ marginTop: 6 }}>
+                {crop === 'All crops' ? t('allCrops') : crop}
+              </div>
+            </div>
+
+            <div className="card card-hover">
+              <div className="kpi-head">
+                <span className="cap mu">{t('avgConfidence')}</span>
+                <span className="kpi-icon"><IconReview /></span>
+              </div>
+              <div className="kpi">{summary.avgConfidence}%</div>
+              <DeltaLabel value={deltas.avgConfidenceDiff} suffix="%" />
+            </div>
           </div>
 
-          <div className="card card-hover">
-            <div className="kpi-head">
-              <span className="cap mu">{t('highSeverity')}</span>
-              <span className="kpi-icon" style={{ background: 'var(--hi-bg)', color: 'var(--hi)' }}><IconAlert /></span>
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
+              <h3>{t('reportsMap')}</h3>
+              <div style={{ display: 'flex', gap: 10, fontSize: 11 }}>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#1e6b47', marginRight: 4 }} />{t('sev1')}</span>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#eab308', marginRight: 4 }} />{t('sev3')}</span>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#dc2626', marginRight: 4 }} />{t('sev4')}</span>
+              </div>
             </div>
-            <div className="kpi">{summary.highSeverity}</div>
-            <DeltaLabel value={deltas.highSeverityDiff} invertColor />
-          </div>
-
-          <div className="card card-hover">
-            <div className="kpi-head">
-              <span className="cap mu">{t('activeScouts')}</span>
-              <span className="kpi-icon"><IconUsers /></span>
-            </div>
-            <div className="kpi">{summary.activeScouts}</div>
-            <DeltaLabel value={deltas.activeScoutsDiff} />
-          </div>
-
-          <div className="card card-hover">
-            <div className="kpi-head">
-              <span className="cap mu">{t('avgConfidence')}</span>
-              <span className="kpi-icon"><IconReview /></span>
-            </div>
-            <div className="kpi">{summary.avgConfidence}%</div>
-            <DeltaLabel value={deltas.avgConfidenceDiff} suffix="%" />
+            <ReportsMap
+              reports={reports}
+              lang={lang}
+              alertLevel={alertLevel}
+            />
           </div>
         </div>
       )}
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8 }}>
         <h2>{t('highSeverityCases')}</h2>
-        {isAdmin && (
-          <Link to="/reports" style={{ fontSize: 13, fontWeight: 600, color: 'var(--f)', whiteSpace: 'nowrap' }}>
-            {t('viewAllReports')} →
-          </Link>
-        )}
+        <Link to="/reports" style={{ fontSize: 13, fontWeight: 600, color: 'var(--f)', whiteSpace: 'nowrap' }}>
+          {t('viewAllReports')} →
+        </Link>
       </div>
 
       <div className="card desktop-table" style={{ padding: 0, overflow: 'hidden' }}>
@@ -2605,27 +2862,37 @@ function DashboardPage({ user }) {
                   </td>
                 </tr>
               ) : (
-                highCases.map((r) => (
-                  <tr key={r.id} className="k" onClick={() => navigate(`/report/${r.id}`)}>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      {new Date(r.createdAt).toLocaleString('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                        hour: 'numeric',
-                        minute: '2-digit',
-                      })}
-                    </td>
-                    <td>{r.scout?.name}</td>
-                    <td>{r.field?.name}</td>
-                    <td>{r.field?.crop}</td>
-                    <td>{r.diagnosis?.likelyCause || 'Pending'}</td>
-                    <td><SeverityBadge n={r.severity} /></td>
-                    <td>{r.diagnosis?.confidence != null ? `${Math.round(r.diagnosis.confidence * 100)}%` : '—'}</td>
-                    {isAdmin && (
-                      <td style={{ color: 'var(--f)', fontWeight: 600 }}>Review</td>
-                    )}
-                  </tr>
-                ))
+                highCases.map((r) => {
+                  const needsAttention = reportNeedsAttention(r, alertIds)
+                  return (
+                    <tr
+                      key={r.id}
+                      className={`k ${needsAttention ? 'row-attention' : ''}`}
+                      onClick={() => navigate(`/report/${r.id}`)}
+                    >
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        {new Date(r.createdAt).toLocaleString('en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: 'numeric',
+                          minute: '2-digit',
+                        })}
+                      </td>
+                      <td>{r.scout?.name}</td>
+                      <td>{r.field?.name}</td>
+                      <td>{r.field?.crop}</td>
+                      <td>
+                        <div>{r.diagnosis?.likelyCause || 'Pending'}</div>
+                        {needsAttention && <div style={{ marginTop: 4 }}><NeedsAttentionBadge /></div>}
+                      </td>
+                      <td><SeverityBadge n={r.severity} /></td>
+                      <td>{r.diagnosis?.confidence != null ? `${Math.round(r.diagnosis.confidence * 100)}%` : '—'}</td>
+                      {isAdmin && (
+                        <td style={{ color: 'var(--f)', fontWeight: 600 }}>Review</td>
+                      )}
+                    </tr>
+                  )
+                })
               )}
             </tbody>
           </table>
@@ -2636,29 +2903,144 @@ function DashboardPage({ user }) {
         {highCases.length === 0 ? (
           <div className="card empty-state">No high-severity cases in this date range.</div>
         ) : (
-          highCases.map((r) => (
-            <div key={r.id} className="mobile-report-card" onClick={() => navigate(`/report/${r.id}`)}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <b style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {r.diagnosis?.likelyCause || 'Pending'}
-                  </b>
-                  <SeverityBadge n={r.severity} />
-                </div>
-                <div className="sm mu" style={{ marginTop: 3 }}>
-                  {r.field?.name} ({r.field?.crop}) · Scout: {r.scout?.name}
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 12 }}>
-                  <span className="mu">
-                    Confidence: {r.diagnosis?.confidence != null ? `${Math.round(r.diagnosis.confidence * 100)}%` : '—'}
-                  </span>
-                  <span style={{ color: 'var(--f)', fontWeight: 600 }}>Review →</span>
+          highCases.map((r) => {
+            const needsAttention = reportNeedsAttention(r, alertIds)
+            return (
+              <div
+                key={r.id}
+                className={`mobile-report-card ${needsAttention ? 'card-attention' : ''}`}
+                onClick={() => navigate(`/report/${r.id}`)}
+              >
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <b style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {r.diagnosis?.likelyCause || 'Pending'}
+                    </b>
+                    <SeverityBadge n={r.severity} />
+                  </div>
+                  <div className="sm mu" style={{ marginTop: 3 }}>
+                    {r.field?.name} ({r.field?.crop}) · Scout: {r.scout?.name}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, fontSize: 12, gap: 6, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span className="mu">
+                        Confidence: {r.diagnosis?.confidence != null ? `${Math.round(r.diagnosis.confidence * 100)}%` : '—'}
+                      </span>
+                      {needsAttention && <NeedsAttentionBadge />}
+                    </div>
+                    <span style={{ color: 'var(--f)', fontWeight: 600, marginLeft: 'auto' }}>Review →</span>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))
+            )
+          })
         )}
       </div>
+
+      {!isAdmin && (
+        <div style={{ marginTop: 22 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8 }}>
+            <h2>{t('recentReports')}</h2>
+            <Link to="/reports" style={{ fontSize: 13, fontWeight: 600, color: 'var(--f)', whiteSpace: 'nowrap' }}>
+              {t('viewAllReports')} →
+            </Link>
+          </div>
+
+          <div className="card desktop-table" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="tw">
+              <table>
+                <thead>
+                  <tr>
+                    <th>TIME</th>
+                    <th>FIELD</th>
+                    <th>CROP</th>
+                    <th>PEST</th>
+                    <th>SEVERITY</th>
+                    <th>AI STATUS</th>
+                    <th>VIEW</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentReports.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="mu" style={{ textAlign: 'center', padding: 24 }}>
+                        {t('noRecentReports')}
+                      </td>
+                    </tr>
+                  ) : (
+                    recentReports.map((r) => {
+                      const needsAttention = reportNeedsAttention(r, alertIds)
+                      return (
+                        <tr
+                          key={r.id}
+                          className={`k ${needsAttention ? 'row-attention' : ''}`}
+                          onClick={() => navigate(`/report/${r.id}`)}
+                        >
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            {new Date(r.createdAt).toLocaleString('en-US', {
+                              month: 'short',
+                              day: 'numeric',
+                              hour: 'numeric',
+                              minute: '2-digit',
+                            })}
+                          </td>
+                          <td style={{ fontWeight: 600 }}>{r.field?.name}</td>
+                          <td>{r.field?.crop}</td>
+                          <td>{r.diagnosis?.likelyCause || 'Pending'}</td>
+                          <td><SeverityBadge n={r.severity} /></td>
+                          <td>
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                              <StatusBadge diagnosis={r.diagnosis} />
+                              {needsAttention && <NeedsAttentionBadge />}
+                            </div>
+                          </td>
+                          <td style={{ color: 'var(--f)', fontWeight: 600 }}>View →</td>
+                        </tr>
+                      )
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="mobile-list">
+            {recentReports.length === 0 ? (
+              <div className="card empty-state">{t('noRecentReports')}</div>
+            ) : (
+              recentReports.map((r) => {
+                const needsAttention = reportNeedsAttention(r, alertIds)
+                return (
+                  <div
+                    key={r.id}
+                    className={`mobile-report-card ${needsAttention ? 'card-attention' : ''}`}
+                    onClick={() => navigate(`/report/${r.id}`)}
+                  >
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <b style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {r.diagnosis?.likelyCause || 'Pending'}
+                        </b>
+                        <SeverityBadge n={r.severity} />
+                      </div>
+                      <div className="sm mu" style={{ marginTop: 3 }}>
+                        {r.field?.name} · {r.field?.crop}
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, gap: 6, flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <StatusBadge diagnosis={r.diagnosis} />
+                          {needsAttention && <NeedsAttentionBadge />}
+                        </div>
+                        <span style={{ color: 'var(--f)', fontWeight: 600, fontSize: 12, marginLeft: 'auto' }}>View →</span>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        </div>
+      )}
     </>
   )
 }
@@ -2765,6 +3147,45 @@ function UsersPage({ currentUser, showToast }) {
       load()
     } catch (err) {
       showToast(err.message, true)
+    }
+  }
+
+  const [removeTarget, setRemoveTarget] = useState(null)
+  const [removeError, setRemoveError] = useState('')
+  const [removingUser, setRemovingUser] = useState(false)
+
+  function removeUserButton(u, inMenu = false) {
+    if (u.id === currentUser.id || u.isActive || u._count?.reports !== 0 || u._count?.fields !== 0) return null
+    return (
+      <button
+        type="button"
+        className={inMenu ? 'remove-user-menu-item' : 'btn d s'}
+        onClick={() => {
+          setRemoveError('')
+          setRemoveTarget(u)
+        }}
+      >
+        Remove user
+      </button>
+    )
+  }
+
+  async function handleRemoveUser() {
+    if (!removeTarget || removingUser) return
+    const { id } = removeTarget
+    setRemoveError('')
+    setRemovingUser(true)
+    try {
+      await apiFetch(`/admin/users/${id}`, { method: 'DELETE' })
+      setUsers(list => list.filter(account => account.id !== id))
+      if (paginated.length === 1) setPage(current => Math.max(1, current - 1))
+      setOpenMenuId(null)
+      setRemoveTarget(null)
+      showToast('Account removed')
+    } catch (err) {
+      setRemoveError(err.message)
+    } finally {
+      setRemovingUser(false)
     }
   }
 
@@ -2973,6 +3394,7 @@ function UsersPage({ currentUser, showToast }) {
                             >
                               {u.isActive ? '⊘ Disable account' : '✓ Enable account'}
                             </button>
+                            {removeUserButton(u, true)}
                           </div>
                         )}
                       </td>
@@ -3029,6 +3451,7 @@ function UsersPage({ currentUser, showToast }) {
                   >
                     {u.isActive ? 'Disable' : 'Enable'}
                   </button>
+                  {removeUserButton(u)}
                 </div>
               </div>
             )
@@ -3086,6 +3509,25 @@ function UsersPage({ currentUser, showToast }) {
           </form>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(removeTarget)}
+        title="Remove user?"
+        message={
+          <>
+            <div className="remove-user-account">
+              <strong>{removeTarget?.name}</strong>
+              <div>{removeTarget?.email}</div>
+            </div>
+            This permanently deletes the account and cannot be undone.
+          </>
+        }
+        confirmLabel="Remove user"
+        busy={removingUser}
+        error={removeError}
+        onCancel={() => setRemoveTarget(null)}
+        onConfirm={handleRemoveUser}
+      />
 
       {resetUser && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}>
@@ -3433,10 +3875,13 @@ export default function App() {
     )
   }
 
-  if (!user) {
+if (!user) {
     return (
       <Routes>
-        <Route path="/login" element={<LoginPage onAuth={setUser} showToast={showToast} />} />
+        <Route
+          path="/login"
+          element={<LoginPage onAuth={setUser} showToast={showToast} theme={theme} onToggleTheme={toggleTheme} />}
+        />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     )
@@ -3446,14 +3891,14 @@ export default function App() {
     <LangProvider>
       <Shell user={user} onLogout={handleLogout} toastMsg={toastMsg} title="ScoutIPM" theme={theme} onToggleTheme={toggleTheme}>
         <OfflineReports key={user.id} user={user} />
-        <Routes>
+          <Routes>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/dashboard" element={<DashboardPage user={user} />} />
+          <Route path="/dashboard" element={<DashboardPage user={user} showToast={showToast} />} />
           <Route path="/reports" element={<ReportsPage user={user} />} />
           <Route path="/report/new" element={<NewReportPage user={user} showToast={showToast} />} />
           <Route path="/report/:id" element={<ReportDetailPage user={user} showToast={showToast} />} />
           <Route path="/fields" element={<FieldsPage user={user} showToast={showToast} />} />
-          <Route path="/review" element={<ReportsPage user={user} onlyReview />} />
+          <Route path="/review" element={user.role === 'ADMIN' ? <ReportsPage user={user} onlyReview /> : <Navigate to="/reports" replace />} />
           <Route path="/profile" element={<ProfilePage user={user} />} />
           <Route path="/users" element={<UsersPage currentUser={user} showToast={showToast} />} />
           <Route path="/settings" element={<SettingsPage showToast={showToast} />} />

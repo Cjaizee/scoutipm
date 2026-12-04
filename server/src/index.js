@@ -6,6 +6,7 @@ import { errorHandler } from './middleware/errorHandler.js'
 import devMockRouter from './routes/devMock.js'
 import authRouter from './routes/auth.js'
 import fieldsRouter from './routes/fields.js'
+import reportFollowUpsRouter from './routes/reportFollowUps.js'
 import reportsRouter from './routes/reports.js'
 import dashboardRouter from './routes/dashboard.js'
 import adminRouter from './routes/admin.js'
@@ -32,7 +33,7 @@ if (useSandbox) {
 } else {
   app.use('/api/auth', authRouter)
   app.use('/api/fields', fieldsRouter)
-  app.use('/api/reports', reportsRouter)
+  app.use('/api/reports', reportFollowUpsRouter, reportsRouter)
   app.use('/api/dashboard', dashboardRouter)
   app.use('/api/admin', adminRouter)
 }

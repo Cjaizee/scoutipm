@@ -35,7 +35,7 @@ router.get('/users', requireAuth, requireAdmin, async (_req, res, next) => {
         isActive: true,
         createdAt: true,
         updatedAt: true,
-        _count: { select: { reports: true } },
+        _count: { select: { reports: true, fields: true } },
       },
       orderBy: { createdAt: 'asc' },
     })
@@ -113,6 +113,26 @@ router.patch('/users/:id/status', requireAuth, requireAdmin, async (req, res, ne
     })
     res.json({ user })
   } catch (err) {
+    next(err)
+  }
+})
+
+router.delete('/users/:id', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const id = req.params.id
+    if (id === req.user.id) throw new AppError(400, 'BAD_REQUEST', 'You cannot remove your own account.')
+
+    const { count } = await prisma.user.deleteMany({
+      where: { id, isActive: false, reports: { none: {} }, fields: { none: {} } },
+    })
+    if (!count) {
+      throw new AppError(409, 'ACCOUNT_NOT_REMOVABLE', 'Only disabled accounts with no reports or fields can be removed.')
+    }
+    res.status(204).end()
+  } catch (err) {
+    if (err.code === 'P2003') {
+      return next(new AppError(409, 'ACCOUNT_NOT_REMOVABLE', 'This account has linked records and cannot be removed.'))
+    }
     next(err)
   }
 })
